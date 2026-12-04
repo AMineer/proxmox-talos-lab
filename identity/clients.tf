@@ -12,6 +12,19 @@ locals {
       id_key     = "GF_AUTH_GENERIC_OAUTH_CLIENT_ID"
       secret_key = "GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET"
     }
+    argocd = {
+      name = "Argo CD"
+      url  = "https://argocd.lab.internal"
+      # /auth/callback is the web UI; localhost:8085 is `argocd login --sso` (PKCE)
+      redirect_uris = [
+        "https://argocd.lab.internal/auth/callback",
+        "http://localhost:8085/auth/callback",
+      ]
+      vault_path = "argocd/sso"
+      # Argo CD resolves $argocd-sso:clientID / :clientSecret from this key pair
+      id_key     = "clientID"
+      secret_key = "clientSecret"
+    }
   }
 }
 

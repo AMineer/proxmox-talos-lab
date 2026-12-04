@@ -33,7 +33,7 @@ kubectl wait --for=condition=Ready nodes --all --timeout=10m
 echo "==> Argo CD"
 helm upgrade --install argocd argo/argo-cd \
   --namespace argocd --create-namespace \
-  --set configs.params."server\.insecure"=true \
+  --values "$ROOT/bootstrap/argocd-values.yaml" \
   --wait --timeout 10m
 
 echo "==> Root app (app-of-apps)"

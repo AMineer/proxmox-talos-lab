@@ -1,0 +1,40 @@
+# Argo CD's Keycloak client credentials. OpenTofu (identity/) writes them to
+# Vault secret/argocd/sso; VSO syncs them into the Secret that argocd-cm
+# references as $argocd-sso:clientID / $argocd-sso:clientSecret.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: argocd-vso
+  namespace: argocd
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultAuth
+metadata:
+  name: argocd
+  namespace: argocd
+spec:
+  method: kubernetes
+  mount: kubernetes
+  kubernetes:
+    role: argocd
+    serviceAccount: argocd-vso
+    audiences:
+      - vault
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: argocd-sso
+  namespace: argocd
+spec:
+  vaultAuthRef: argocd
+  mount: secret
+  type: kv-v2
+  path: argocd/sso
+  refreshAfter: 1h
+  destination:
+    name: argocd-sso
+    create: true
+    # Argo CD only reads secrets carrying this label
+    labels:
+      app.kubernetes.io/part-of: argocd

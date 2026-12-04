@@ -172,6 +172,19 @@ vault write auth/kubernetes/role/grafana \
   token_policies=grafana \
   token_ttl=1h >/dev/null
 
+echo "==> argocd policy + role"
+vault policy write argocd - >/dev/null <<'POLICY'
+path "secret/data/argocd/*" {
+  capabilities = ["read"]
+}
+POLICY
+vault write auth/kubernetes/role/argocd \
+  bound_service_account_names=argocd-vso \
+  bound_service_account_namespaces=argocd \
+  audience=vault \
+  token_policies=argocd \
+  token_ttl=1h >/dev/null
+
 # --- 7. Backstage GitHub token (1Password -> Vault -> VSO -> pod) --------------
 BS_OP_ITEM="${BS_OP_ITEM:-backstage-github-token}"
 if ! vault kv get -mount=secret backstage/github >/dev/null 2>&1; then

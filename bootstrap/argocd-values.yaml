@@ -1,0 +1,34 @@
+# Argo CD is installed by bootstrap.sh (helm), not by GitOps. Re-apply changes with:
+#   helm upgrade argocd argo/argo-cd -n argocd --version <current> -f bootstrap/argocd-values.yaml
+configs:
+  params:
+    server.insecure: true # TLS terminates at the Gateway
+  cm:
+    url: https://argocd.lab.internal
+    oidc.config: |
+      name: Keycloak
+      issuer: https://keycloak.lab.internal/realms/lab
+      clientID: $argocd-sso:clientID
+      clientSecret: $argocd-sso:clientSecret
+      enablePKCEAuthentication: true
+      requestedScopes: [openid, profile, email]
+  rbac:
+    policy.default: ""
+    policy.csv: |
+      g, lab-admins, role:admin
+      g, lab-viewers, role:readonly
+    scopes: "[groups]"
+
+server:
+  # Trust the lab CA for the Keycloak issuer (the ConfigMap comes from the lab-ca app)
+  env:
+    - name: SSL_CERT_FILE
+      value: /etc/lab-ca/ca.crt
+  volumes:
+    - name: lab-ca
+      configMap:
+        name: lab-ca
+  volumeMounts:
+    - name: lab-ca
+      mountPath: /etc/lab-ca
+      readOnly: true
