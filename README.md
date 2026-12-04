@@ -95,7 +95,7 @@ kubectl -n monitoring get svc kube-prometheus-stack-grafana   # EXTERNAL-IP from
 
 ## DNS: `*.lab.internal`
 
-BIND on `lab-storage` is authoritative for `lab.internal`. ExternalDNS (in-cluster) writes records to it with TSIG-signed RFC2136 updates, so any Service annotated with `external-dns.alpha.kubernetes.io/hostname: <name>.lab.internal` gets a name automatically.
+BIND on `lab-storage` is authoritative for `lab.internal`. ExternalDNS (in-cluster) writes records to it with TSIG-signed RFC2136 updates, so any Service annotated with `external-dns.kubernetes.io/hostname: <name>.lab.internal` gets a name automatically.
 
 One-time setup:
 
