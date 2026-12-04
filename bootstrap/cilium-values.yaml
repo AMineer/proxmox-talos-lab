@@ -23,6 +23,12 @@ k8sClientRateLimit:
   qps: 20
   burst: 40
 
+# Gateway API (needs the gateway-api-crds app synced first; see README).
+gatewayAPI:
+  enabled: true
+  enableAlpn: true
+  enableAppProtocol: true
+
 hubble:
   relay:
     enabled: true

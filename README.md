@@ -92,6 +92,7 @@ kubectl -n monitoring get svc kube-prometheus-stack-grafana   # EXTERNAL-IP from
 | Talos nodes | 10.10.10.21 - .23 |
 | lab-storage | 10.10.10.24 |
 | Cilium LoadBalancer pool | 10.10.10.50 - .59 |
+| Gateway `lab-gw` (all `*.lab.internal` HTTP) | 10.10.10.51 |
 
 ## DNS: `*.lab.internal`
 
@@ -117,6 +118,24 @@ dig @10.10.10.24 grafana.lab.internal +short
 kubectl -n external-dns logs deploy/external-dns | tail
 ```
 
+## Ingress: Cilium Gateway API
+
+One Gateway (`gateway/lab-gw`, `10.10.10.51`) takes HTTP for `*.lab.internal`. Each app adds an HTTPRoute with its hostname, and ExternalDNS (`gateway-httproute` source) creates the DNS record.
+
+| URL | Backend |
+|---|---|
+| http://grafana.lab.internal | Grafana |
+| http://argocd.lab.internal | Argo CD |
+| http://hubble.lab.internal | Hubble UI (Cilium flows) |
+
+Cilium only enables Gateway API if the CRDs exist when its operator starts. On a fresh cluster, after `gateway-api-crds` has synced:
+
+```bash
+kubectl -n kube-system rollout restart deploy/cilium-operator ds/cilium
+```
+
+To expose a new app, add an HTTPRoute with `parentRefs: [{name: lab-gw, namespace: gateway}]` and a `*.lab.internal` hostname.
+
 ## Day 2
 
 | Task | How |
@@ -132,7 +151,7 @@ kubectl -n external-dns logs deploy/external-dns | tail
 Add one at a time and watch memory. The host has about 12 GB left over after these VMs.
 
 1. ~~ExternalDNS + a `lab.internal` zone~~ (done)
-2. Ingress: Cilium Gateway API (add `gateway-httproute` to ExternalDNS sources)
+2. ~~Ingress: Cilium Gateway API~~ (done)
 3. Vault (on lab-storage, outside the cluster) + Vault Secrets Operator
 4. Keycloak + kubectl OIDC
 5. Loki, Tempo

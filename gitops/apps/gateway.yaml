@@ -1,0 +1,20 @@
+# The lab's single ingress point: one Gateway, one LoadBalancer IP, routes by hostname.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gateway
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/AMineer/proxmox-talos-lab.git
+    targetRevision: main
+    path: gitops/manifests/gateway
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

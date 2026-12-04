@@ -18,6 +18,7 @@ spec:
           name: rfc2136
         sources:
           - service
+          - gateway-httproute         # HTTPRoute hostnames -> Gateway address
         domainFilters:
           - lab.internal
         policy: sync                # also deletes records when Services go away

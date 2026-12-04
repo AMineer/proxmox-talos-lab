@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gateway
+---
+# Shared HTTP gateway for *.lab.internal. Envoy runs inside the Cilium agents;
+# Cilium creates a LoadBalancer Service and pins it to the address below.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: lab-gw
+  namespace: gateway
+spec:
+  gatewayClassName: cilium
+  addresses:
+    - type: IPAddress
+      value: 10.10.10.51
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      hostname: "*.lab.internal"
+      allowedRoutes:
+        namespaces:
+          from: All

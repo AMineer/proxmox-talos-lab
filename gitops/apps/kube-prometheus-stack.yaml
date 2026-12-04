@@ -1,4 +1,4 @@
-# Sized for a 40 GB laptop host: short retention, Grafana on a LoadBalancer IP.
+# Sized for a 40 GB laptop host: short retention. Grafana is exposed through the Gateway.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -14,9 +14,7 @@ spec:
       valuesObject:
         grafana:
           service:
-            type: LoadBalancer
-            annotations:
-              external-dns.kubernetes.io/hostname: grafana.lab.internal
+            type: ClusterIP           # reached via the Gateway: grafana.lab.internal
         prometheus:
           prometheusSpec:
             retention: 3d
