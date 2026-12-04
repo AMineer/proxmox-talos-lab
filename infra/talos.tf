@@ -4,24 +4,34 @@ locals {
   cluster_endpoint = "https://${local.cp_ip}:6443"
   installer_image  = data.talos_image_factory_urls.this.urls.installer
 
-  # Shared by every node. Cilium replaces both the default CNI and kube-proxy.
-  common_patch = yamlencode({
-    machine = {
-      install = {
-        disk  = "/dev/sda"
-        image = local.installer_image
-      }
-      time = {
-        servers = ["time.cloudflare.com"]
-      }
-    }
-    cluster = {
-      network = {
-        cni = { name = "none" }
-      }
-      proxy = { disabled = true }
+  # Talos 1.14+ uses typed config documents. Patch those, not the legacy
+  # v1alpha1 machine/cluster fields (mixing both is rejected).
+  # Hostname comes from Proxmox cloud-init (the VM name), which outranks
+  # the generated HostnameConfig "auto: stable".
+
+  # All nodes: pin the Image Factory installer (has the guest agent) for upgrades.
+  install_patch = yamlencode({
+    apiVersion = "v1alpha1"
+    kind       = "UnattendedInstallConfig"
+    installer = {
+      image = local.installer_image
     }
   })
+
+  # Control plane only (these documents are rejected on workers):
+  # no Flannel, no kube-proxy. Cilium replaces both via bootstrap.sh.
+  controlplane_patch = join("---\n", [
+    yamlencode({
+      apiVersion = "v1alpha1"
+      kind       = "KubeFlannelCNIConfig"
+      "$patch"   = "delete"
+    }),
+    yamlencode({
+      apiVersion = "v1alpha1"
+      kind       = "KubeProxyConfig"
+      enabled    = false
+    }),
+  ])
 }
 
 resource "talos_machine_secrets" "this" {
@@ -53,14 +63,11 @@ resource "talos_machine_configuration_apply" "this" {
   machine_configuration_input = data.talos_machine_configuration.this[each.key].machine_configuration
   node                        = each.value.ip
 
-  config_patches = [
-    local.common_patch,
-    yamlencode({
-      machine = {
-        network = { hostname = each.key }
-      }
-    }),
-  ]
+  config_patches = (
+    each.value.role == "controlplane"
+    ? [local.install_patch, local.controlplane_patch]
+    : [local.install_patch]
+  )
 }
 
 resource "talos_machine_bootstrap" "this" {
