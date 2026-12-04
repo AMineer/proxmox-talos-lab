@@ -16,8 +16,8 @@ spec:
         releaseName: cilium
         valueFiles:
           - $values/bootstrap/cilium-values.yaml
-    - repoURL: __GIT_REPO_URL__
-      targetRevision: __GIT_REVISION__
+    - repoURL: https://github.com/AMineer/proxmox-talos-lab.git
+      targetRevision: main
       ref: values
   destination:
     server: https://kubernetes.default.svc

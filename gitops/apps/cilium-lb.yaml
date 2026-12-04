@@ -8,8 +8,8 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: __GIT_REPO_URL__
-    targetRevision: __GIT_REVISION__
+    repoURL: https://github.com/AMineer/proxmox-talos-lab.git
+    targetRevision: main
     path: gitops/manifests/cilium-lb
   destination:
     server: https://kubernetes.default.svc
