@@ -14,11 +14,52 @@ package_update: true
 packages:
   - qemu-guest-agent
   - nfs-kernel-server
+  - bind9
+  - bind9-dnsutils
 
 write_files:
+  # --- NFS ---------------------------------------------------------------
   - path: /etc/exports
     content: |
       /exports/k8s ${export_cidr}(rw,sync,no_subtree_check,no_root_squash)
+
+  # --- BIND: authoritative for ${dns_zone}, updated by ExternalDNS (RFC2136 + TSIG)
+  - path: /etc/bind/externaldns.key
+    permissions: "0640"
+    content: |
+      key "externaldns" {
+        algorithm hmac-sha256;
+        secret "${tsig_secret}";
+      };
+
+  - path: /etc/bind/named.conf.options
+    content: |
+      options {
+        directory "/var/cache/bind";
+        listen-on { any; };
+        listen-on-v6 { none; };
+        allow-query { ${export_cidr}; ${lan_cidr}; localhost; };
+        recursion no;
+        dnssec-validation auto;
+      };
+
+  - path: /etc/bind/named.conf.local
+    content: |
+      include "/etc/bind/externaldns.key";
+      zone "${dns_zone}" {
+        type primary;
+        file "/var/lib/bind/db.${dns_zone}";
+        allow-transfer { key "externaldns"; };
+        update-policy { grant externaldns zonesub ANY; };
+      };
+
+  - path: /var/lib/bind/db.${dns_zone}
+    content: |
+      $TTL 300
+      @    IN SOA ns1.${dns_zone}. admin.${dns_zone}. ( 1 3600 600 86400 300 )
+      @    IN NS  ns1.${dns_zone}.
+      ns1  IN A   ${storage_ip}
+      nfs  IN A   ${storage_ip}
 
 runcmd:
   - mkdir -p /exports/k8s
@@ -26,3 +67,8 @@ runcmd:
   - systemctl enable --now qemu-guest-agent
   - exportfs -ra
   - systemctl enable --now nfs-kernel-server
+  - chown root:bind /etc/bind/externaldns.key
+  - chown bind:bind /var/lib/bind/db.${dns_zone}
+  - named-checkconf
+  - systemctl enable named
+  - systemctl restart named

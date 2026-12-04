@@ -1,3 +1,8 @@
+# TSIG key ExternalDNS uses to update BIND. Lives in state, never in Git.
+resource "random_bytes" "tsig" {
+  length = 32
+}
+
 resource "proxmox_virtual_environment_file" "storage_cloud_init" {
   node_name    = var.pve_node
   datastore_id = var.file_datastore
@@ -9,6 +14,10 @@ resource "proxmox_virtual_environment_file" "storage_cloud_init" {
       admin_user     = var.admin_user
       ssh_public_key = trimspace(var.ssh_public_key)
       export_cidr    = "${cidrhost("${var.storage_vm.ip}/${var.network.cidr_prefix}", 0)}/${var.network.cidr_prefix}"
+      lan_cidr       = var.lan_cidr
+      dns_zone       = var.dns_zone
+      storage_ip     = var.storage_vm.ip
+      tsig_secret    = random_bytes.tsig.base64
     })
   }
 }

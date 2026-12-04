@@ -93,6 +93,30 @@ kubectl -n monitoring get svc kube-prometheus-stack-grafana   # EXTERNAL-IP from
 | lab-storage | 10.10.10.24 |
 | Cilium LoadBalancer pool | 10.10.10.50 - .59 |
 
+## DNS: `*.lab.internal`
+
+BIND on `lab-storage` is authoritative for `lab.internal`. ExternalDNS (in-cluster) writes records to it with TSIG-signed RFC2136 updates, so any Service annotated with `external-dns.alpha.kubernetes.io/hostname: <name>.lab.internal` gets a name automatically.
+
+One-time setup:
+
+```bash
+# TSIG secret for ExternalDNS (comes from OpenTofu state, never committed)
+kubectl create namespace external-dns
+cd infra && tofu output -raw externaldns_tsig_secret \
+  | kubectl -n external-dns create secret generic external-dns-tsig --from-file=secret=/dev/stdin && cd ..
+
+# macOS: send only lab.internal queries to BIND
+sudo mkdir -p /etc/resolver
+echo "nameserver 10.10.10.24" | sudo tee /etc/resolver/lab.internal
+```
+
+Check:
+
+```bash
+dig @10.10.10.24 grafana.lab.internal +short
+kubectl -n external-dns logs deploy/external-dns | tail
+```
+
 ## Day 2
 
 | Task | How |
@@ -107,8 +131,8 @@ kubectl -n monitoring get svc kube-prometheus-stack-grafana   # EXTERNAL-IP from
 
 Add one at a time and watch memory. The host has about 12 GB left over after these VMs.
 
-1. Ingress: Istio ambient or Cilium Gateway API
-2. ExternalDNS + a `lab.internal` zone
+1. ~~ExternalDNS + a `lab.internal` zone~~ (done)
+2. Ingress: Cilium Gateway API (add `gateway-httproute` to ExternalDNS sources)
 3. Vault (on lab-storage, outside the cluster) + Vault Secrets Operator
 4. Keycloak + kubectl OIDC
 5. Loki, Tempo
@@ -118,5 +142,7 @@ Add one at a time and watch memory. The host has about 12 GB left over after the
 
 - **CPU type is `x86-64-v3`, not `host`.** `host` caused TLS errors on this hybrid P/E-core CPU.
 - **Ballooning is off on Talos VMs**, as Talos recommends.
+- **PodSecurity:** Talos enforces `baseline` cluster-wide. Namespaces that need host access (node-exporter, log shippers, CNI agents) get `pod-security.kubernetes.io/enforce: privileged` via Argo CD `managedNamespaceMetadata`.
+- **Talos 1.14 config:** patch the typed documents (`UnattendedInstallConfig`, `KubeProxyConfig`, `KubeFlannelCNIConfig`), not legacy `machine:`/`cluster:` fields. Mixing them is rejected.
 - **Chart versions use ranges** (`1.20.*`, `*`) so the first sync works. Pin exact versions once it's green.
 - **`.out/` holds the admin kubeconfig and talosconfig.** It's gitignored, so keep it that way. `terraform.tfstate` also contains cluster secrets: keep it local or move it to an encrypted remote backend.

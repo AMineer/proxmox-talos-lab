@@ -1,0 +1,49 @@
+# ExternalDNS -> BIND on lab-storage (RFC2136 dynamic updates, TSIG-signed).
+# Same controller you'd point at Route 53 / Azure DNS; only the provider differs.
+# The TSIG secret is created out-of-band (see README), never committed.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: external-dns
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://kubernetes-sigs.github.io/external-dns/
+    chart: external-dns
+    targetRevision: 1.*             # pin to an exact version after first sync
+    helm:
+      valuesObject:
+        provider:
+          name: rfc2136
+        sources:
+          - service
+        domainFilters:
+          - lab.internal
+        policy: sync                # also deletes records when Services go away
+        registry: txt
+        txtOwnerId: talos-lab
+        txtPrefix: "edns-"
+        env:
+          - name: EXTERNAL_DNS_RFC2136_TSIG_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: external-dns-tsig
+                key: secret
+        extraArgs:
+          - --rfc2136-host=10.10.10.24
+          - --rfc2136-port=53
+          - --rfc2136-zone=lab.internal
+          - --rfc2136-tsig-keyname=externaldns
+          - --rfc2136-tsig-secret-alg=hmac-sha256
+          - --rfc2136-tsig-axfr
+          - --rfc2136-min-ttl=60s
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: external-dns
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

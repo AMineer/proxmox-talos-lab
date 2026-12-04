@@ -94,3 +94,15 @@ variable "admin_user" {
   type    = string
   default = "anthony"
 }
+
+variable "dns_zone" {
+  description = "Private DNS zone served by BIND on lab-storage and managed by ExternalDNS"
+  type        = string
+  default     = "lab.internal"
+}
+
+variable "lan_cidr" {
+  description = "Home LAN allowed to query lab DNS (via the route to 10.10.10.0/24)"
+  type        = string
+  default     = "192.168.68.0/24"
+}
