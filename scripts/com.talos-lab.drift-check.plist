@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Daily read-only drift check. Install:
+       sed "s#__REPO__#$HOME/code/proxmox-talos-lab#g" scripts/com.talos-lab.drift-check.plist > ~/Library/LaunchAgents/com.talos-lab.drift-check.plist
+       launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.talos-lab.drift-check.plist -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.talos-lab.drift-check</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>__REPO__/scripts/drift-check.sh</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>7</integer>
+    <key>Minute</key>
+    <integer>47</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>/tmp/talos-lab-drift-check.out</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/talos-lab-drift-check.err</string>
+</dict>
+</plist>

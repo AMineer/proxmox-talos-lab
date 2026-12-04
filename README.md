@@ -244,6 +244,18 @@ Credentials a human holds live in 1Password, never in files or shell history. Ru
 | `github-oauth-keycloak` | `username` (client ID), `credential` (client secret) | `identity/tofu.sh` → Keycloak GitHub broker |
 | `talos-lab tfstate` (document, optional) | `terraform.tfstate` backup | disaster recovery |
 
+### Unattended runs: read-only service account
+
+Interactive work uses the 1Password app (Touch ID, 10-minute idle window per terminal). For hands-off jobs there is a **read-only** service account, `talos-lab-readonly`, scoped to the `Local Lab` vault. Its token is in the macOS login Keychain (service `op-sa-talos-lab`), not in a file, and `scripts/op-sa.sh` exports it only for the one command it runs.
+
+```bash
+./scripts/op-sa.sh op vault list                                  # only "Local Lab"
+./scripts/op-sa.sh sh -c 'cd infra && op run --env-file=.env.op -- tofu plan'
+./scripts/drift-check.sh                                          # plan infra + identity, notify on drift
+```
+
+`scripts/com.talos-lab.drift-check.plist` runs the drift check daily at 07:47 via launchd. Logs are in `~/Library/Logs/talos-lab/`. Read-only means it can plan but never apply, and it cannot create or change 1Password items; `vault/configure.sh` stays interactive.
+
 Run OpenTofu with the token injected only for that process:
 
 ```bash
