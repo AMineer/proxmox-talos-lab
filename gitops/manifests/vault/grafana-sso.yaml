@@ -1,0 +1,19 @@
+# Grafana's Keycloak client credentials. OpenTofu (identity/) writes them to
+# Vault secret/grafana/sso; VSO syncs them here and restarts Grafana on change.
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: grafana-sso
+  namespace: monitoring
+spec:
+  vaultAuthRef: grafana
+  mount: secret
+  type: kv-v2
+  path: grafana/sso
+  refreshAfter: 1h
+  destination:
+    name: grafana-sso
+    create: true
+  rolloutRestartTargets:
+    - kind: Deployment
+      name: kube-prometheus-stack-grafana
