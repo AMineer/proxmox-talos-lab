@@ -1,0 +1,122 @@
+# proxmox-talos-lab
+
+Talos Linux Kubernetes on a single Proxmox VE 9 host. OpenTofu builds the VMs and the cluster, a short script installs Cilium and Argo CD, and Argo CD owns everything after that.
+
+Target host: Dell Precision 3580 (i7-1370P, 40 GB RAM, 473 GB NVMe) at `192.168.68.20` on **Wi-Fi**.
+
+Wi-Fi can't bridge VMs onto the LAN, so VMs live on `vmbr1` (`10.10.10.0/24`, no uplink) and the host NATs them out `wlp0s20f3`. Reach them from a workstation with a route:
+
+```bash
+sudo route -n add -net 10.10.10.0/24 192.168.68.20   # macOS, not persistent across reboots
+```
+
+```mermaid
+flowchart LR
+  subgraph PVE["Proxmox VE 9 @ 192.168.68.20"]
+    subgraph VMBR1["vmbr1 10.10.10.0/24 (NAT)"]
+      CP["talos-cp-01<br/>.21 · 4c / 6 GB"]
+      W1["talos-w-01<br/>.22 · 4c / 10 GB"]
+      W2["talos-w-02<br/>.23 · 4c / 10 GB"]
+      ST["lab-storage (Debian)<br/>.24 · NFS"]
+      LB["Cilium L2 LB pool<br/>.50 - .59"]
+    end
+  end
+  MAC["Mac<br/>route 10.10.10.0/24 via .20"] -->|Wi-Fi LAN 192.168.68.0/24| PVE
+  W1 & W2 -->|PVCs| ST
+  LB -.ARP.- W1 & W2
+```
+
+## Layers
+
+| Layer | Tool | What it does |
+|---|---|---|
+| 1. `infra/` | OpenTofu (bpg/proxmox + siderolabs/talos) | Talos image from Image Factory, VMs, machine config, bootstrap, kubeconfig |
+| 2. `bootstrap/` | helm + kubectl | Cilium (CNI + kube-proxy replacement + L2 LB), Argo CD, root app |
+| 3. `gitops/` | Argo CD app-of-apps | Cilium (adopted), LB pool, NFS StorageClass, metrics-server, cert-manager, kube-prometheus-stack |
+
+## One-time Proxmox prep
+
+Run on the Proxmox host:
+
+```bash
+# 1. Let the 'local' storage hold imported disk images and cloud-init snippets
+pvesm set local --content iso,vztmpl,backup,import,snippets
+
+# 2. API user + token for OpenTofu
+pveum user add tofu@pve
+pveum aclmod / -user tofu@pve -role PVEAdmin
+pveum user token add tofu@pve lab --privsep 0   # copy the token value
+
+# 3. Laptop host: keep running with the lid closed
+sed -i 's/^#\?HandleLidSwitch=.*/HandleLidSwitch=ignore/' /etc/systemd/logind.conf
+systemctl restart systemd-logind
+```
+
+From your Mac, make sure `ssh root@192.168.68.20` works with your key loaded in `ssh-agent`. OpenTofu uses it once, to upload the storage VM's cloud-init file.
+
+## Build
+
+Workstation tools: `tofu`, `talosctl`, `kubectl`, `helm`.
+
+```bash
+export PROXMOX_VE_ENDPOINT="https://192.168.68.20:8006/"
+export PROXMOX_VE_API_TOKEN="tofu@pve!lab=<token-uuid>"
+
+cd infra
+cp terraform.tfvars.example terraform.tfvars   # set ssh_public_key, check pve_node
+tofu init
+tofu apply                                     # ~5-10 min
+
+cd ..
+./bootstrap/set-repo-url.sh https://github.com/<you>/proxmox-talos-lab.git
+git add -A && git commit -m "Set GitOps repo URL" && git push
+
+GIT_REPO_URL=https://github.com/<you>/proxmox-talos-lab.git ./bootstrap/bootstrap.sh
+```
+
+Check it:
+
+```bash
+export KUBECONFIG=$PWD/.out/kubeconfig TALOSCONFIG=$PWD/.out/talosconfig
+talosctl health --nodes 10.10.10.21
+kubectl get nodes -o wide
+kubectl -n monitoring get svc kube-prometheus-stack-grafana   # EXTERNAL-IP from .50-.59
+```
+
+## Before the first apply: confirm the IP plan
+
+| Use | Addresses |
+|---|---|
+| Proxmox host (Wi-Fi, static) | 192.168.68.20 (Deco DHCP pool is .100-.250) |
+| VM gateway (vmbr1) | 10.10.10.1 |
+| Talos nodes | 10.10.10.21 - .23 |
+| lab-storage | 10.10.10.24 |
+| Cilium LoadBalancer pool | 10.10.10.50 - .59 |
+
+## Day 2
+
+| Task | How |
+|---|---|
+| Upgrade Talos | Bump `talos_version`, then `talosctl upgrade --nodes <ip> --image <installer image>` one node at a time |
+| Upgrade Kubernetes | `talosctl upgrade-k8s --to <version> --nodes 10.10.10.21` |
+| Add a worker | Add an entry to `var.nodes`, then `tofu apply` |
+| Rebuild everything | `tofu destroy && tofu apply`, then rerun `bootstrap.sh` |
+| Add a platform component | Commit a new Application under `gitops/apps/` |
+
+## Next components (from the k8s-provisioner stack)
+
+Add one at a time and watch memory. The host has about 12 GB left over after these VMs.
+
+1. Ingress: Istio ambient or Cilium Gateway API
+2. ExternalDNS + a `lab.internal` zone
+3. Vault (on lab-storage, outside the cluster) + Vault Secrets Operator
+4. Keycloak + kubectl OIDC
+5. Loki, Tempo
+6. KEDA, VPA
+
+## Notes
+
+- **CPU type is `x86-64-v3`, not `host`.** `host` caused TLS errors on this hybrid P/E-core CPU.
+- **Ballooning is off on Talos VMs**, as Talos recommends.
+- **Chart versions use ranges** (`1.20.*`, `*`) so the first sync works. Pin exact versions once it's green.
+- **`.out/` holds the admin kubeconfig and talosconfig.** It's gitignored, so keep it that way. `terraform.tfstate` also contains cluster secrets: keep it local or move it to an encrypted remote backend.

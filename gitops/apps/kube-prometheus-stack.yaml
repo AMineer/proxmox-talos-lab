@@ -1,0 +1,41 @@
+# Sized for a 40 GB laptop host: short retention, Grafana on a LoadBalancer IP.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-prometheus-stack
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    targetRevision: "*"             # pin to an exact version after first sync
+    helm:
+      valuesObject:
+        grafana:
+          service:
+            type: LoadBalancer
+        prometheus:
+          prometheusSpec:
+            retention: 3d
+            resources:
+              requests: { memory: 1Gi }
+              limits: { memory: 2Gi }
+        kubeProxy:
+          enabled: false            # Cilium replaces kube-proxy
+        kubeEtcd:
+          enabled: false
+        kubeControllerManager:
+          enabled: false
+        kubeScheduler:
+          enabled: false
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

@@ -1,0 +1,33 @@
+# Dynamic PVCs on the lab-storage VM. Becomes the default StorageClass.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nfs-provisioner
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-5"
+spec:
+  project: default
+  source:
+    repoURL: https://kubernetes-sigs.github.io/nfs-subdir-external-provisioner/
+    chart: nfs-subdir-external-provisioner
+    targetRevision: 4.*
+    helm:
+      valuesObject:
+        nfs:
+          server: 10.10.10.24
+          path: /exports/k8s
+        storageClass:
+          name: nfs
+          defaultClass: true
+          reclaimPolicy: Delete
+          archiveOnDelete: false
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: nfs-provisioner
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

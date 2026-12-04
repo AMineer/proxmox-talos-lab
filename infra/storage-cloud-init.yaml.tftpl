@@ -1,0 +1,28 @@
+#cloud-config
+hostname: lab-storage
+timezone: America/New_York
+
+users:
+  - name: ${admin_user}
+    groups: [sudo]
+    shell: /bin/bash
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    ssh_authorized_keys:
+      - ${ssh_public_key}
+
+package_update: true
+packages:
+  - qemu-guest-agent
+  - nfs-kernel-server
+
+write_files:
+  - path: /etc/exports
+    content: |
+      /exports/k8s ${export_cidr}(rw,sync,no_subtree_check,no_root_squash)
+
+runcmd:
+  - mkdir -p /exports/k8s
+  - chmod 0777 /exports/k8s
+  - systemctl enable --now qemu-guest-agent
+  - exportfs -ra
+  - systemctl enable --now nfs-kernel-server

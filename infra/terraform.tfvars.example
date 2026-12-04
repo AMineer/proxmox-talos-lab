@@ -1,0 +1,11 @@
+# cp terraform.tfvars.example terraform.tfvars  (terraform.tfvars is gitignored)
+
+pve_node       = "pve"
+ssh_public_key = "ssh-ed25519 AAAA... anthony@macbook"
+
+# Override only what differs from variables.tf defaults, e.g.:
+# network = {
+#   cidr_prefix = 22
+#   gateway     = "192.168.68.1"
+#   dns         = ["192.168.68.1", "1.1.1.1"]
+# }

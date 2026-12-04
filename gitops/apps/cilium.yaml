@@ -1,0 +1,28 @@
+# Argo CD adopts the Cilium release bootstrap.sh installed; values live in Git.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cilium
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  project: default
+  sources:
+    - repoURL: https://helm.cilium.io
+      chart: cilium
+      targetRevision: 1.20.*        # pin to an exact version after first sync
+      helm:
+        releaseName: cilium
+        valueFiles:
+          - $values/bootstrap/cilium-values.yaml
+    - repoURL: __GIT_REPO_URL__
+      targetRevision: __GIT_REVISION__
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    automated:
+      prune: false                  # never let Git prune the CNI
+      selfHeal: true
