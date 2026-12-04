@@ -1,0 +1,33 @@
+# Single Keycloak instance. TLS ends at the lab Gateway, so Keycloak serves
+# HTTP on 8080 and trusts X-Forwarded-* from Envoy. The public URL is fixed,
+# so tokens always carry iss=https://keycloak.lab.internal/realms/<realm>.
+# The operator generates the bootstrap admin in Secret "keycloak-initial-admin".
+apiVersion: k8s.keycloak.org/v2beta1
+kind: Keycloak
+metadata:
+  name: keycloak
+  namespace: keycloak
+spec:
+  instances: 1
+  db:
+    vendor: postgres
+    host: keycloak-db-rw
+    port: 5432
+    database: keycloak
+    usernameSecret:
+      name: keycloak-db-app
+      key: username
+    passwordSecret:
+      name: keycloak-db-app
+      key: password
+  http:
+    httpEnabled: true
+  hostname:
+    hostname: https://keycloak.lab.internal
+  proxy:
+    headers: xforwarded
+  ingress:
+    enabled: false
+  resources:
+    requests: { cpu: 500m, memory: 1Gi }
+    limits: { memory: 2Gi }

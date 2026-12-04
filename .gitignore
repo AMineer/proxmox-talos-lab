@@ -4,3 +4,6 @@ infra/*.tfstate
 infra/*.tfstate.*
 infra/terraform.tfvars
 infra/.terraform.lock.hcl.bak
+identity/.terraform/
+identity/*.tfstate
+identity/*.tfstate.*

@@ -1,0 +1,44 @@
+# Talos generates this ConfigMap at bootstrap. Argo CD now owns it so pods can
+# resolve *.lab.internal (Keycloak, Vault, every HTTPRoute) through BIND.
+# The first server block is Talos 1.14's default, unchanged; `reload` picks up
+# edits without restarting CoreDNS. If `talosctl upgrade-k8s` ever resets it,
+# Argo CD self-heal restores this version.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: coredns
+  namespace: kube-system
+data:
+  Corefile: |
+    .:53 {
+        errors
+        health {
+            lameduck 5s
+        }
+        ready
+        log . {
+            class error
+        }
+        prometheus :9153
+
+        kubernetes cluster.local in-addr.arpa ip6.arpa {
+            pods insecure
+            fallthrough in-addr.arpa ip6.arpa
+            ttl 30
+        }
+        forward . /etc/resolv.conf {
+           max_concurrent 1000
+        }
+        cache 30 {
+           disable success cluster.local
+           disable denial cluster.local
+        }
+        loop
+        reload
+        loadbalance
+    }
+    lab.internal:53 {
+        errors
+        cache 30
+        forward . 10.10.10.24
+    }
