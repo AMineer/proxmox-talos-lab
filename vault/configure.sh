@@ -8,6 +8,7 @@
 # 3. Enables KV v2 at secret/ and Kubernetes auth (TokenReview via kube-system/vault-auth)
 # 4. Creates the external-dns policy + role and seeds secret/external-dns/tsig
 # 5. Builds the lab PKI (root CA -> intermediate CA) and the cert-manager role
+# 6. Generates the Grafana admin login in Vault and the role VSO uses to sync it
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -149,7 +150,29 @@ vault write auth/kubernetes/role/cert-manager \
   token_policies=cert-manager \
   token_ttl=20m >/dev/null
 
+# --- 6. Grafana admin credentials (Vault is the source of truth) --------------
+if ! vault kv get -mount=secret grafana/admin >/dev/null 2>&1; then
+  echo "==> Generating Grafana admin password in secret/grafana/admin"
+  GRAFANA_PW="$(openssl rand -base64 32 | tr -dc 'A-Za-z0-9' | cut -c1-24)"
+  vault kv put -mount=secret grafana/admin admin-user=admin admin-password="$GRAFANA_PW" >/dev/null
+  unset GRAFANA_PW
+fi
+
+echo "==> grafana policy + role"
+vault policy write grafana - >/dev/null <<'POLICY'
+path "secret/data/grafana/*" {
+  capabilities = ["read"]
+}
+POLICY
+vault write auth/kubernetes/role/grafana \
+  bound_service_account_names=grafana-vso \
+  bound_service_account_namespaces=monitoring \
+  audience=vault \
+  token_policies=grafana \
+  token_ttl=1h >/dev/null
+
 echo
 echo "Done. UI: http://vault.lab.internal:8200"
 echo "Lab root CA: curl -s $VAULT_IP_URL/v1/pki/ca/pem > lab-root-ca.pem"
 echo "Root token: op read \"op://$OP_VAULT/$OP_ITEM/root_token\""
+echo "Grafana:    vault kv get -field=admin-password -mount=secret grafana/admin"

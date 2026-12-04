@@ -179,6 +179,27 @@ curl -sI https://grafana.lab.internal | head -1
 
 New apps get HTTPS for free: add an HTTPRoute with `parentRefs: [{name: lab-gw, namespace: gateway, sectionName: https}]`.
 
+## Logs: Loki + Alloy
+
+Loki 3.6 runs as a single pod (`logging` namespace) with 7-day retention on a 20 GiB NFS volume. Alloy tails every pod's logs through the Kubernetes API, so it needs no host mounts and no PodSecurity exception, and it also ships cluster events. Grafana has Loki as a data source.
+
+In Grafana, open **Explore → Loki** and try:
+
+```logql
+{namespace="argocd"}
+{namespace="external-dns"} |= "Adding RR"
+{job="integrations/kubernetes/eventhandler"} |= "Warning"
+sum by (namespace) (count_over_time({namespace=~".+"}[5m]))
+```
+
+Labels on every line: `namespace`, `pod`, `container`, `node`, `app`.
+
+Grafana's admin login lives in Vault (`secret/grafana/admin`) and VSO syncs it into Grafana:
+
+```bash
+vault kv get -field=admin-password -mount=secret grafana/admin
+```
+
 ## Operator secrets: 1Password
 
 Credentials a human holds live in 1Password, never in files or shell history. Runtime secrets for workloads stay in Vault.
@@ -214,7 +235,7 @@ Add one at a time and watch memory. The host has about 12 GB left over after the
 2. ~~Ingress: Cilium Gateway API~~ (done)
 3. ~~Vault + Vault Secrets Operator~~ (done; on its own VM, lab-vault)
 4. Keycloak + kubectl OIDC
-5. Loki, Tempo
+5. ~~Loki~~ (done), then Tempo
 6. KEDA, VPA
 
 ## Notes

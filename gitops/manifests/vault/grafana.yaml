@@ -1,0 +1,39 @@
+# Grafana's admin login lives in Vault (secret/grafana/admin). VSO syncs it into
+# the Secret the Grafana chart reads and restarts Grafana when it changes.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: grafana-vso
+  namespace: monitoring
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultAuth
+metadata:
+  name: grafana
+  namespace: monitoring
+spec:
+  method: kubernetes
+  mount: kubernetes
+  kubernetes:
+    role: grafana
+    serviceAccount: grafana-vso
+    audiences:
+      - vault
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: grafana-admin
+  namespace: monitoring
+spec:
+  vaultAuthRef: grafana
+  mount: secret
+  type: kv-v2
+  path: grafana/admin
+  refreshAfter: 1h
+  destination:
+    name: grafana-admin
+    create: true
+  rolloutRestartTargets:
+    - kind: Deployment
+      name: kube-prometheus-stack-grafana
