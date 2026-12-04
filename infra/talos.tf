@@ -9,12 +9,19 @@ locals {
   # Hostname comes from Proxmox cloud-init (the VM name), which outranks
   # the generated HostnameConfig "auto: stable".
 
-  # All nodes: pin the Image Factory installer (has the guest agent) for upgrades.
+  # All nodes: pin the Image Factory installer (has the guest agent) for upgrades,
+  # and name the install disk (scsi0 = /dev/sda). The selector is required.
   install_patch = yamlencode({
     apiVersion = "v1alpha1"
     kind       = "UnattendedInstallConfig"
     installer = {
       image = local.installer_image
+    }
+    provisioning = {
+      diskSelector = {
+        match = "disk.dev_path == \"/dev/sda\""
+      }
+      wipe = false
     }
   })
 
