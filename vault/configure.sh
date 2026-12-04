@@ -7,6 +7,7 @@
 # 2. Unseals it and installs the LAB-ONLY auto-unseal key on lab-vault
 # 3. Enables KV v2 at secret/ and Kubernetes auth (TokenReview via kube-system/vault-auth)
 # 4. Creates the external-dns policy + role and seeds secret/external-dns/tsig
+# 5. Builds the lab PKI (root CA -> intermediate CA) and the cert-manager role
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -103,6 +104,52 @@ if ! vault kv get -mount=secret external-dns/tsig >/dev/null 2>&1; then
   vault kv put -mount=secret external-dns/tsig secret="$TSIG" >/dev/null
 fi
 
+# --- 5. Lab PKI: root CA -> intermediate CA -> one issuing role ---------------
+# Pods reach Vault by IP (CoreDNS doesn't forward lab.internal), so URLs use the IP.
+VAULT_IP_URL="${VAULT_IP_URL:-http://10.10.10.25:8200}"
+
+if ! vault secrets list -format=json | jq -e '."pki/"' >/dev/null; then
+  echo "==> Creating lab root CA (pki/, 10y)"
+  vault secrets enable pki >/dev/null
+  vault secrets tune -max-lease-ttl=87600h pki >/dev/null
+  vault write pki/config/urls \
+    issuing_certificates="$VAULT_IP_URL/v1/pki/ca" crl_distribution_points="$VAULT_IP_URL/v1/pki/crl" >/dev/null
+  vault write -field=certificate pki/root/generate/internal \
+    common_name="Talos Lab Root CA" issuer_name=lab-root ttl=87600h key_type=ec key_bits=384 >/dev/null
+fi
+
+if ! vault secrets list -format=json | jq -e '."pki_int/"' >/dev/null; then
+  echo "==> Creating intermediate CA (pki_int/, 5y), signed by the root"
+  vault secrets enable -path=pki_int pki >/dev/null
+  vault secrets tune -max-lease-ttl=43800h pki_int >/dev/null
+  vault write pki_int/config/urls \
+    issuing_certificates="$VAULT_IP_URL/v1/pki_int/ca" crl_distribution_points="$VAULT_IP_URL/v1/pki_int/crl" >/dev/null
+  CSR="$(vault write -format=json pki_int/intermediate/generate/internal \
+    common_name="Talos Lab Intermediate CA" issuer_name=lab-int key_type=ec key_bits=256 | jq -r .data.csr)"
+  SIGNED="$(vault write -format=json pki/root/sign-intermediate issuer_ref=lab-root \
+    csr="$CSR" format=pem_bundle ttl=43800h | jq -r .data.certificate)"
+  vault write pki_int/intermediate/set-signed certificate="$SIGNED" >/dev/null
+fi
+
+echo "==> pki_int role lab-internal (*.lab.internal, max 30d)"
+vault write pki_int/roles/lab-internal \
+  allowed_domains=lab.internal allow_subdomains=true allow_wildcard_certificates=true \
+  allow_bare_domains=false enforce_hostnames=true \
+  key_type=any ttl=720h max_ttl=720h >/dev/null
+
+echo "==> cert-manager policy + role (ClusterIssuer lab-ca)"
+vault policy write cert-manager - >/dev/null <<'POLICY'
+path "pki_int/sign/lab-internal"  { capabilities = ["create", "update"] }
+path "pki_int/issue/lab-internal" { capabilities = ["create", "update"] }
+POLICY
+vault write auth/kubernetes/role/cert-manager \
+  bound_service_account_names=vault-issuer \
+  bound_service_account_namespaces=cert-manager \
+  audience="vault://lab-ca" \
+  token_policies=cert-manager \
+  token_ttl=20m >/dev/null
+
 echo
 echo "Done. UI: http://vault.lab.internal:8200"
+echo "Lab root CA: curl -s $VAULT_IP_URL/v1/pki/ca/pem > lab-root-ca.pem"
 echo "Root token: op read \"op://$OP_VAULT/$OP_ITEM/root_token\""

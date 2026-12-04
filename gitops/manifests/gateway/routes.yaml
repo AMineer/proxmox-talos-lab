@@ -9,6 +9,7 @@ spec:
   parentRefs:
     - name: lab-gw
       namespace: gateway
+      sectionName: https
   hostnames:
     - grafana.lab.internal
   rules:
@@ -25,6 +26,7 @@ spec:
   parentRefs:
     - name: lab-gw
       namespace: gateway
+      sectionName: https
   hostnames:
     - argocd.lab.internal
   rules:
@@ -41,6 +43,7 @@ spec:
   parentRefs:
     - name: lab-gw
       namespace: gateway
+      sectionName: https
   hostnames:
     - hubble.lab.internal
   rules:

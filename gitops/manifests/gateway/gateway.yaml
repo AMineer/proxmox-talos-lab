@@ -3,8 +3,10 @@ kind: Namespace
 metadata:
   name: gateway
 ---
-# Shared HTTP gateway for *.lab.internal. Envoy runs inside the Cilium agents;
+# Shared gateway for *.lab.internal. Envoy runs inside the Cilium agents;
 # Cilium creates a LoadBalancer Service and pins it to the address below.
+#   :80  -> redirect only (routes in this namespace)
+#   :443 -> TLS with the Vault-issued wildcard cert; app routes attach here
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
@@ -22,4 +24,38 @@ spec:
       hostname: "*.lab.internal"
       allowedRoutes:
         namespaces:
+          from: Same
+    - name: https
+      protocol: HTTPS
+      port: 443
+      hostname: "*.lab.internal"
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: lab-wildcard-tls
+      allowedRoutes:
+        namespaces:
           from: All
+---
+# http://<anything>.lab.internal -> https://... (301).
+# Excluded from ExternalDNS so it doesn't try to publish a *.lab.internal record.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: https-redirect
+  namespace: gateway
+  annotations:
+    external-dns.kubernetes.io/controller: none
+spec:
+  parentRefs:
+    - name: lab-gw
+      sectionName: http
+  hostnames:
+    - "*.lab.internal"
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            statusCode: 301

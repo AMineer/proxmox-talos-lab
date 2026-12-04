@@ -93,7 +93,7 @@ kubectl -n monitoring get svc kube-prometheus-stack-grafana   # EXTERNAL-IP from
 | lab-storage (NFS, BIND) | 10.10.10.24 |
 | lab-vault | 10.10.10.25 |
 | Cilium LoadBalancer pool | 10.10.10.50 - .59 |
-| Gateway `lab-gw` (all `*.lab.internal` HTTP) | 10.10.10.51 |
+| Gateway `lab-gw` (`*.lab.internal`, HTTPS + redirect) | 10.10.10.51 |
 
 ## DNS: `*.lab.internal`
 
@@ -125,9 +125,9 @@ One Gateway (`gateway/lab-gw`, `10.10.10.51`) takes HTTP for `*.lab.internal`. E
 
 | URL | Backend |
 |---|---|
-| http://grafana.lab.internal | Grafana |
-| http://argocd.lab.internal | Argo CD |
-| http://hubble.lab.internal | Hubble UI (Cilium flows) |
+| https://grafana.lab.internal | Grafana |
+| https://argocd.lab.internal | Argo CD |
+| https://hubble.lab.internal | Hubble UI (Cilium flows) |
 
 Cilium only enables Gateway API if the CRDs exist when its operator starts. On a fresh cluster, after `gateway-api-crds` has synced:
 
@@ -135,7 +135,7 @@ Cilium only enables Gateway API if the CRDs exist when its operator starts. On a
 kubectl -n kube-system rollout restart deploy/cilium-operator ds/cilium
 ```
 
-To expose a new app, add an HTTPRoute with `parentRefs: [{name: lab-gw, namespace: gateway}]` and a `*.lab.internal` hostname.
+To expose a new app, add an HTTPRoute with `parentRefs: [{name: lab-gw, namespace: gateway, sectionName: https}]` and a `*.lab.internal` hostname.
 
 ## Secrets: Vault + Vault Secrets Operator
 
@@ -157,6 +157,27 @@ Adding a secret for a new app:
 3. A `VaultAuth` + `VaultStaticSecret` in `gitops/manifests/vault/`, using `gitops/manifests/vault/external-dns.yaml` as the template
 
 **Lab-only trade-offs:** one unseal key, stored on the Vault VM for auto-unseal after reboots, and HTTP instead of TLS.
+
+## HTTPS: Vault as the lab CA
+
+Vault runs a two-tier PKI: `pki/` holds the **Talos Lab Root CA** (10 years) and `pki_int/` the intermediate (5 years) that signs everything. cert-manager's `ClusterIssuer lab-ca` logs in to Vault with Kubernetes auth and requests a `*.lab.internal` wildcard certificate (30 days, renewed at 20). The Gateway serves it on `:443`, and `:80` redirects to HTTPS.
+
+Trust the root on your Mac once:
+
+```bash
+curl -s http://vault.lab.internal:8200/v1/pki/ca/pem -o ~/lab-root-ca.pem
+sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain ~/lab-root-ca.pem
+```
+
+Check:
+
+```bash
+kubectl get clusterissuer lab-ca
+kubectl -n gateway get certificate lab-wildcard
+curl -sI https://grafana.lab.internal | head -1
+```
+
+New apps get HTTPS for free: add an HTTPRoute with `parentRefs: [{name: lab-gw, namespace: gateway, sectionName: https}]`.
 
 ## Operator secrets: 1Password
 
