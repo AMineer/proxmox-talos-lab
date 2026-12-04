@@ -17,6 +17,7 @@ resource "proxmox_virtual_environment_file" "storage_cloud_init" {
       lan_cidr       = var.lan_cidr
       dns_zone       = var.dns_zone
       storage_ip     = var.storage_vm.ip
+      vault_ip       = var.vault_vm.ip
       tsig_secret    = random_bytes.tsig.base64
     })
   }
@@ -81,4 +82,11 @@ resource "proxmox_virtual_environment_vm" "storage" {
   }
 
   serial_device {}
+
+  # Cloud-init only runs on first boot, so a template edit must not silently
+  # rebuild this stateful VM. Rebuild on purpose with:
+  #   tofu apply -replace=proxmox_virtual_environment_vm.storage
+  lifecycle {
+    ignore_changes = [initialization]
+  }
 }

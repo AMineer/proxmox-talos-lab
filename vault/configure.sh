@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# One-shot, re-runnable Vault setup for the lab. Run from the repo root on your Mac:
+#   ./vault/configure.sh
+#
+# 1. Initializes Vault the first time (1 key share). The unseal key and root token
+#    go straight into 1Password (item "vault-lab-init" in $OP_VAULT); never to disk.
+# 2. Unseals it and installs the LAB-ONLY auto-unseal key on lab-vault
+# 3. Enables KV v2 at secret/ and Kubernetes auth (TokenReview via kube-system/vault-auth)
+# 4. Creates the external-dns policy + role and seeds secret/external-dns/tsig
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+export VAULT_ADDR="${VAULT_ADDR:-http://10.10.10.25:8200}"
+export KUBECONFIG="${KUBECONFIG:-$ROOT/.out/kubeconfig}"
+VAULT_SSH="${VAULT_SSH:-anthony@10.10.10.25}"
+OP_VAULT="${OP_VAULT:?set OP_VAULT to your 1Password vault name, e.g. OP_VAULT=Lab}"
+OP_ITEM="${OP_ITEM:-vault-lab-init}"
+LEGACY_INIT="$HOME/.vault-lab/init.json"   # earlier versions wrote keys here
+K8S_HOST="${K8S_HOST:-https://10.10.10.21:6443}"
+
+for bin in vault jq op; do
+  command -v "$bin" >/dev/null || { echo "missing: $bin (brew install hashicorp/tap/vault jq 1password-cli)"; exit 1; }
+done
+op vault get "$OP_VAULT" >/dev/null || { echo "1Password vault '$OP_VAULT' not reachable (is CLI integration on in the 1Password app?)"; exit 1; }
+
+op_has_item() { op item get "$OP_ITEM" --vault "$OP_VAULT" >/dev/null 2>&1; }
+op_save_keys() {  # $1 = unseal key, $2 = root token
+  op item create --vault "$OP_VAULT" --category password --title "$OP_ITEM" \
+    --tags "proxmox-talos-lab,vault" \
+    "password=$1" "root_token[password]=$2" "addr[url]=$VAULT_ADDR" >/dev/null
+}
+
+vault_status() { vault status -format=json 2>/dev/null || true; }
+
+echo "==> Vault at $VAULT_ADDR"
+until [ -n "$(vault_status)" ]; do echo "    waiting for Vault to answer..."; sleep 5; done
+
+# --- 1. Init (first run only); keys live in 1Password --------------------------
+if [ "$(vault_status | jq -r .initialized)" != "true" ]; then
+  op_has_item && { echo "1Password already has '$OP_ITEM' but Vault is uninitialized. Rename/archive the old item first."; exit 1; }
+  echo "==> Initializing; saving keys to 1Password ($OP_VAULT/$OP_ITEM)"
+  INIT_JSON="$(vault operator init -key-shares=1 -key-threshold=1 -format=json)"
+  op_save_keys "$(jq -r '.unseal_keys_b64[0]' <<<"$INIT_JSON")" "$(jq -r '.root_token' <<<"$INIT_JSON")"
+  unset INIT_JSON
+elif ! op_has_item && [ -s "$LEGACY_INIT" ]; then
+  echo "==> Migrating $LEGACY_INIT into 1Password ($OP_VAULT/$OP_ITEM)"
+  op_save_keys "$(jq -r '.unseal_keys_b64[0]' "$LEGACY_INIT")" "$(jq -r '.root_token' "$LEGACY_INIT")"
+  echo "    Saved. After checking the item in 1Password: rm -P $LEGACY_INIT"
+fi
+op_has_item || { echo "Vault is initialized but 1Password has no '$OP_ITEM' item."; exit 1; }
+UNSEAL_KEY="$(op read "op://$OP_VAULT/$OP_ITEM/password")"
+export VAULT_TOKEN="${VAULT_TOKEN:-$(op read "op://$OP_VAULT/$OP_ITEM/root_token")}"
+
+# --- 2. Unseal + lab auto-unseal ---------------------------------------------
+if [ "$(vault_status | jq -r .sealed)" = "true" ]; then
+  echo "==> Unsealing"
+  vault operator unseal "$UNSEAL_KEY" >/dev/null
+fi
+if [ "${SKIP_SSH:-0}" != "1" ]; then
+  echo "==> Installing lab auto-unseal key on $VAULT_SSH"
+  printf '%s' "$UNSEAL_KEY" | ssh "$VAULT_SSH" \
+    'sudo install -m 600 -o root -g root /dev/stdin /etc/vault.d/unseal.key && sudo systemctl start vault-unseal'
+fi
+
+# --- 3. Secrets engine + Kubernetes auth --------------------------------------
+vault secrets list -format=json | jq -e '."secret/"' >/dev/null \
+  || { echo "==> Enabling KV v2 at secret/"; vault secrets enable -path=secret kv-v2; }
+
+vault auth list -format=json | jq -e '."kubernetes/"' >/dev/null \
+  || { echo "==> Enabling Kubernetes auth"; vault auth enable kubernetes; }
+
+if [ "${SKIP_K8S:-0}" != "1" ]; then
+  command -v kubectl >/dev/null || { echo "missing: kubectl"; exit 1; }
+  echo "==> Configuring Kubernetes auth ($K8S_HOST)"
+  until kubectl -n kube-system get secret vault-auth-token -o jsonpath='{.data.token}' 2>/dev/null | grep -q .; do
+    echo "    waiting for kube-system/vault-auth-token (vault-config app)..."; sleep 5
+  done
+  REVIEWER_JWT="$(kubectl -n kube-system get secret vault-auth-token -o jsonpath='{.data.token}' | base64 -d)"
+  K8S_CA="$(kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.certificate-authority-data}' | base64 -d)"
+  vault write auth/kubernetes/config \
+    kubernetes_host="$K8S_HOST" \
+    kubernetes_ca_cert="$K8S_CA" \
+    token_reviewer_jwt="$REVIEWER_JWT" >/dev/null
+fi
+
+# --- 4. ExternalDNS: policy, role, secret -----------------------------------
+echo "==> external-dns policy + role"
+vault policy write external-dns - >/dev/null <<'EOF'
+path "secret/data/external-dns/*" {
+  capabilities = ["read"]
+}
+EOF
+vault write auth/kubernetes/role/external-dns \
+  bound_service_account_names=external-dns \
+  bound_service_account_namespaces=external-dns \
+  audience=vault \
+  token_policies=external-dns \
+  token_ttl=1h >/dev/null
+
+if ! vault kv get -mount=secret external-dns/tsig >/dev/null 2>&1; then
+  echo "==> Seeding secret/external-dns/tsig from OpenTofu state"
+  TSIG="${TSIG:-$(cd "$ROOT/infra" && tofu output -raw externaldns_tsig_secret)}"
+  vault kv put -mount=secret external-dns/tsig secret="$TSIG" >/dev/null
+fi
+
+echo
+echo "Done. UI: http://vault.lab.internal:8200"
+echo "Root token: op read \"op://$OP_VAULT/$OP_ITEM/root_token\""

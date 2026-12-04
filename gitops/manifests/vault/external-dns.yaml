@@ -1,0 +1,35 @@
+# ExternalDNS's TSIG key now comes from Vault (secret/external-dns/tsig)
+# instead of a hand-made Secret. VSO keeps the Kubernetes Secret in sync and
+# restarts ExternalDNS when the value changes.
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultAuth
+metadata:
+  name: external-dns
+  namespace: external-dns
+spec:
+  method: kubernetes
+  mount: kubernetes
+  kubernetes:
+    role: external-dns
+    serviceAccount: external-dns
+    audiences:
+      - vault
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: external-dns-tsig
+  namespace: external-dns
+spec:
+  vaultAuthRef: external-dns
+  mount: secret
+  type: kv-v2
+  path: external-dns/tsig
+  refreshAfter: 1h
+  destination:
+    name: external-dns-tsig
+    create: true
+    overwrite: true
+  rolloutRestartTargets:
+    - kind: Deployment
+      name: external-dns

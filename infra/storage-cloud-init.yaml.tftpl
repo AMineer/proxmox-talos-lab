@@ -24,8 +24,12 @@ write_files:
       /exports/k8s ${export_cidr}(rw,sync,no_subtree_check,no_root_squash)
 
   # --- BIND: authoritative for ${dns_zone}, updated by ExternalDNS (RFC2136 + TSIG)
+  # defer: true writes these AFTER packages install, so the bind user/group exists
+  # and the package's first start doesn't race our config.
   - path: /etc/bind/externaldns.key
+    owner: root:bind
     permissions: "0640"
+    defer: true
     content: |
       key "externaldns" {
         algorithm hmac-sha256;
@@ -33,6 +37,8 @@ write_files:
       };
 
   - path: /etc/bind/named.conf.options
+    owner: root:bind
+    defer: true
     content: |
       options {
         directory "/var/cache/bind";
@@ -44,6 +50,8 @@ write_files:
       };
 
   - path: /etc/bind/named.conf.local
+    owner: root:bind
+    defer: true
     content: |
       include "/etc/bind/externaldns.key";
       zone "${dns_zone}" {
@@ -54,12 +62,15 @@ write_files:
       };
 
   - path: /var/lib/bind/db.${dns_zone}
+    owner: bind:bind
+    defer: true
     content: |
       $TTL 300
       @    IN SOA ns1.${dns_zone}. admin.${dns_zone}. ( 1 3600 600 86400 300 )
       @    IN NS  ns1.${dns_zone}.
       ns1  IN A   ${storage_ip}
       nfs  IN A   ${storage_ip}
+      vault IN A  ${vault_ip}
 
 runcmd:
   - mkdir -p /exports/k8s
@@ -67,8 +78,7 @@ runcmd:
   - systemctl enable --now qemu-guest-agent
   - exportfs -ra
   - systemctl enable --now nfs-kernel-server
-  - chown root:bind /etc/bind/externaldns.key
-  - chown bind:bind /var/lib/bind/db.${dns_zone}
   - named-checkconf
   - systemctl enable named
+  - systemctl reset-failed named || true
   - systemctl restart named

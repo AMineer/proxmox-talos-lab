@@ -90,7 +90,8 @@ kubectl -n monitoring get svc kube-prometheus-stack-grafana   # EXTERNAL-IP from
 | Proxmox host (Wi-Fi, static) | 192.168.68.20 (Deco DHCP pool is .100-.250) |
 | VM gateway (vmbr1) | 10.10.10.1 |
 | Talos nodes | 10.10.10.21 - .23 |
-| lab-storage | 10.10.10.24 |
+| lab-storage (NFS, BIND) | 10.10.10.24 |
+| lab-vault | 10.10.10.25 |
 | Cilium LoadBalancer pool | 10.10.10.50 - .59 |
 | Gateway `lab-gw` (all `*.lab.internal` HTTP) | 10.10.10.51 |
 
@@ -136,6 +137,44 @@ kubectl -n kube-system rollout restart deploy/cilium-operator ds/cilium
 
 To expose a new app, add an HTTPRoute with `parentRefs: [{name: lab-gw, namespace: gateway}]` and a `*.lab.internal` hostname.
 
+## Secrets: Vault + Vault Secrets Operator
+
+Vault runs on its own VM (`lab-vault`, `10.10.10.25`, Raft storage) outside the cluster. The Vault Secrets Operator (VSO) logs in with Kubernetes auth and keeps Kubernetes Secrets in sync with Vault. The first consumer is ExternalDNS: its TSIG key now lives at `secret/external-dns/tsig`.
+
+```bash
+brew install hashicorp/tap/vault jq 1password-cli
+export OP_VAULT=Lab                 # your 1Password vault for the lab
+./vault/configure.sh                # init (first run), unseal, auth, policies; safe to re-run
+export VAULT_ADDR=http://vault.lab.internal:8200
+export VAULT_TOKEN=$(op read "op://$OP_VAULT/vault-lab-init/root_token")
+vault status
+```
+
+Adding a secret for a new app:
+
+1. `vault kv put -mount=secret <app>/<name> key=value`
+2. A policy (read `secret/data/<app>/*`) and a role bound to the app's ServiceAccount and namespace, with `audience=vault`
+3. A `VaultAuth` + `VaultStaticSecret` in `gitops/manifests/vault/`, using `gitops/manifests/vault/external-dns.yaml` as the template
+
+**Lab-only trade-offs:** one unseal key, stored on the Vault VM for auto-unseal after reboots, and HTTP instead of TLS.
+
+## Operator secrets: 1Password
+
+Credentials a human holds live in 1Password, never in files or shell history. Runtime secrets for workloads stay in Vault.
+
+| 1Password item | Fields | Used by |
+|---|---|---|
+| `vault-lab-init` | `password` (unseal key), `root_token`, `addr` | `vault/configure.sh`, you |
+| `proxmox-tofu-token` | `credential`, `hostname` | `op run --env-file=.env.op -- tofu ...` |
+| `talos-lab tfstate` (document, optional) | `terraform.tfstate` backup | disaster recovery |
+
+Run OpenTofu with the token injected only for that process:
+
+```bash
+cd infra
+op run --env-file=.env.op -- tofu plan
+```
+
 ## Day 2
 
 | Task | How |
@@ -152,7 +191,7 @@ Add one at a time and watch memory. The host has about 12 GB left over after the
 
 1. ~~ExternalDNS + a `lab.internal` zone~~ (done)
 2. ~~Ingress: Cilium Gateway API~~ (done)
-3. Vault (on lab-storage, outside the cluster) + Vault Secrets Operator
+3. ~~Vault + Vault Secrets Operator~~ (done; on its own VM, lab-vault)
 4. Keycloak + kubectl OIDC
 5. Loki, Tempo
 6. KEDA, VPA

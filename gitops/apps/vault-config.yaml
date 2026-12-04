@@ -1,0 +1,23 @@
+# Cluster-side Vault wiring: the token-reviewer identity Vault uses to verify
+# pod service accounts, plus VaultAuth/VaultStaticSecret objects per app.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: vault-config
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/AMineer/proxmox-talos-lab.git
+    targetRevision: main
+    path: gitops/manifests/vault
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - SkipDryRunOnMissingResource=true

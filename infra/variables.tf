@@ -106,3 +106,15 @@ variable "lan_cidr" {
   type        = string
   default     = "192.168.68.0/24"
 }
+
+variable "vault_vm" {
+  description = "Single-node Vault (Raft storage)"
+  type = object({
+    vm_id   = number
+    ip      = string
+    cores   = number
+    memory  = number
+    disk_gb = number
+  })
+  default = { vm_id = 221, ip = "10.10.10.25", cores = 1, memory = 1024, disk_gb = 20 }
+}

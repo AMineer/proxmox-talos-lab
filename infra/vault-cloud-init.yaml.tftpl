@@ -1,0 +1,82 @@
+#cloud-config
+hostname: lab-vault
+timezone: America/New_York
+
+users:
+  - name: ${admin_user}
+    groups: [sudo]
+    shell: /bin/bash
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    ssh_authorized_keys:
+      - ${ssh_public_key}
+
+package_update: true
+packages:
+  - qemu-guest-agent
+  - curl
+  - gpg
+  - jq
+
+write_files:
+  # Single-node Vault with integrated (Raft) storage. HTTP on the private lab
+  # network only; TLS comes later once Vault is the lab CA.
+  - path: /etc/vault.d/vault.hcl
+    permissions: "0640"
+    content: |
+      ui            = true
+      disable_mlock = true
+      api_addr      = "http://${vault_ip}:8200"
+      cluster_addr  = "http://${vault_ip}:8201"
+
+      storage "raft" {
+        path    = "/opt/vault/data"
+        node_id = "lab-vault"
+      }
+
+      listener "tcp" {
+        address     = "0.0.0.0:8200"
+        tls_disable = true
+      }
+
+  # LAB-ONLY auto-unseal: if /etc/vault.d/unseal.key exists (you place it after
+  # init), unseal on every boot. Anyone with root on this VM can read secrets.
+  - path: /usr/local/bin/vault-auto-unseal
+    permissions: "0750"
+    content: |
+      #!/bin/sh
+      export VAULT_ADDR=http://127.0.0.1:8200
+      for i in $(seq 1 60); do
+        vault status >/dev/null 2>&1; rc=$?
+        [ "$rc" -eq 0 ] && exit 0          # already unsealed
+        [ "$rc" -eq 2 ] && break           # up and sealed
+        sleep 2
+      done
+      vault operator unseal "$(cat /etc/vault.d/unseal.key)" >/dev/null
+
+  - path: /etc/systemd/system/vault-unseal.service
+    content: |
+      [Unit]
+      Description=Unseal Vault from local key (lab only)
+      After=vault.service
+      Requires=vault.service
+      ConditionPathExists=/etc/vault.d/unseal.key
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/local/bin/vault-auto-unseal
+
+      [Install]
+      WantedBy=multi-user.target
+
+runcmd:
+  - systemctl enable --now qemu-guest-agent
+  # HashiCorp apt repo (fall back to bookworm if this Debian release isn't published yet)
+  - curl -fsSL https://apt.releases.hashicorp.com/gpg | gpg --dearmor --yes -o /usr/share/keyrings/hashicorp-archive-keyring.gpg
+  - . /etc/os-release; C=$VERSION_CODENAME; curl -fsI "https://apt.releases.hashicorp.com/dists/$C/Release" >/dev/null || C=bookworm; echo "deb [signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com $C main" > /etc/apt/sources.list.d/hashicorp.list
+  - apt-get update
+  # --force-confold keeps our vault.hcl instead of the package default
+  - DEBIAN_FRONTEND=noninteractive apt-get install -y -o Dpkg::Options::=--force-confold vault
+  - chown -R vault:vault /etc/vault.d /opt/vault
+  - systemctl daemon-reload
+  - systemctl enable --now vault
+  - systemctl enable vault-unseal

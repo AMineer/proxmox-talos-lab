@@ -30,3 +30,7 @@ output "externaldns_tsig_secret" {
   value       = random_bytes.tsig.base64
   sensitive   = true
 }
+
+output "vault_addr" {
+  value = "http://${var.vault_vm.ip}:8200"
+}
