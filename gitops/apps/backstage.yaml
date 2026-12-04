@@ -1,0 +1,74 @@
+# Backstage (our own image, built by CI in AMineer/lab-backstage).
+# Bump backstage.image.tag to roll out a new build.
+# GITHUB_TOKEN is optional so the portal still starts before the token exists.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: backstage
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "10"
+spec:
+  project: default
+  source:
+    repoURL: ghcr.io/backstage/charts
+    chart: backstage
+    targetRevision: 2.12.0
+    helm:
+      valuesObject:
+        backstage:
+          image:
+            registry: ghcr.io
+            repository: amineer/lab-backstage
+            tag: latest
+            pullPolicy: Always
+          args:
+          - --config
+          - app-config.yaml
+          - --config
+          - app-config.production.yaml
+          extraEnvVars:
+          - name: POSTGRES_HOST
+            valueFrom:
+              secretKeyRef:
+                name: backstage-db-app
+                key: host
+          - name: POSTGRES_PORT
+            valueFrom:
+              secretKeyRef:
+                name: backstage-db-app
+                key: port
+          - name: POSTGRES_USER
+            valueFrom:
+              secretKeyRef:
+                name: backstage-db-app
+                key: username
+          - name: POSTGRES_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: backstage-db-app
+                key: password
+          - name: POSTGRES_DB
+            valueFrom:
+              secretKeyRef:
+                name: backstage-db-app
+                key: dbname
+          - name: GITHUB_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: backstage-github
+                key: GITHUB_TOKEN
+                optional: true
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              memory: 1536Mi
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: backstage
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

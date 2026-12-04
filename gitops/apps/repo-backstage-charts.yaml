@@ -1,0 +1,14 @@
+# Registers the Backstage Helm chart registry (OCI on GHCR) with Argo CD.
+# Public registry, so no credentials; enableOCI is what Argo CD needs.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: repo-backstage-charts
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/secret-type: repository
+stringData:
+  name: backstage-charts
+  url: ghcr.io/backstage/charts
+  type: helm
+  enableOCI: "true"

@@ -200,6 +200,16 @@ Grafana's admin login lives in Vault (`secret/grafana/admin`) and VSO syncs it i
 vault kv get -field=admin-password -mount=secret grafana/admin
 ```
 
+## Developer portal: Backstage
+
+Backstage 1.57 runs at **https://backstage.lab.internal** from our own image (private repo `AMineer/lab-backstage`, public GHCR package `ghcr.io/amineer/lab-backstage`). Argo CD deploys it with the official chart; Postgres comes from CloudNativePG (`backstage/backstage-db`, schema-per-plugin).
+
+The lab describes itself in [`catalog/all.yaml`](catalog/all.yaml): the `talos-lab` system, its components and resources, and their dependencies. Add an entity there and Backstage picks it up within a few minutes.
+
+GitHub token path: 1Password item `backstage-github-token` → `vault/configure.sh` → Vault `secret/backstage/github` → VSO → `GITHUB_TOKEN` in the pod.
+
+Roll out a new Backstage build: bump `backstage.image.tag` in `gitops/apps/backstage.yaml` to the short SHA from the CI run.
+
 ## Operator secrets: 1Password
 
 Credentials a human holds live in 1Password, never in files or shell history. Runtime secrets for workloads stay in Vault.
@@ -208,6 +218,7 @@ Credentials a human holds live in 1Password, never in files or shell history. Ru
 |---|---|---|
 | `vault-lab-init` | `password` (unseal key), `root_token`, `addr` | `vault/configure.sh`, you |
 | `proxmox-tofu-token` | `credential`, `hostname` | `op run --env-file=.env.op -- tofu ...` |
+| `backstage-github-token` | `credential` (fine-grained PAT) | `vault/configure.sh` → Vault → Backstage |
 | `talos-lab tfstate` (document, optional) | `terraform.tfstate` backup | disaster recovery |
 
 Run OpenTofu with the token injected only for that process:

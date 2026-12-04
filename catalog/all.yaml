@@ -1,0 +1,253 @@
+# The Talos lab, described for Backstage. Loaded by lab-backstage from
+# https://github.com/AMineer/proxmox-talos-lab/blob/main/catalog/all.yaml
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: platform-team
+  description: Owns the lab platform
+spec:
+  type: team
+  children: []
+  members: [anthony]
+---
+apiVersion: backstage.io/v1alpha1
+kind: User
+metadata:
+  name: anthony
+spec:
+  profile:
+    displayName: Anthony Mineer
+  memberOf: [platform-team]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Domain
+metadata:
+  name: platform
+  description: Shared platform capabilities for the lab
+spec:
+  owner: platform-team
+---
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: talos-lab
+  title: Talos Lab Platform
+  description: Talos Kubernetes on Proxmox, run with OpenTofu and Argo CD
+  links:
+    - url: https://github.com/AMineer/proxmox-talos-lab
+      title: Repository
+      icon: github
+spec:
+  owner: platform-team
+  domain: platform
+
+# ---------------------------------------------------------------- Resources
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: proxmox-host
+  title: Proxmox VE host
+  description: Dell Precision laptop running Proxmox VE 9 on Wi-Fi; VMs on vmbr1 (10.10.10.0/24, NAT)
+spec:
+  type: hypervisor
+  owner: platform-team
+  system: talos-lab
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: talos-cluster
+  title: Talos Kubernetes cluster
+  description: 1 control plane + 2 workers, Talos 1.14, Kubernetes 1.37
+  annotations:
+    backstage.io/source-location: url:https://github.com/AMineer/proxmox-talos-lab/tree/main/infra
+spec:
+  type: kubernetes-cluster
+  owner: platform-team
+  system: talos-lab
+  dependsOn: [resource:proxmox-host]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: lab-storage
+  title: lab-storage VM
+  description: NFS (default StorageClass) and BIND (authoritative for lab.internal)
+spec:
+  type: vm
+  owner: platform-team
+  system: talos-lab
+  dependsOn: [resource:proxmox-host]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: lab-vault
+  title: Vault
+  description: HashiCorp Vault (Raft) - KV secrets, Kubernetes auth, lab PKI
+  links:
+    - url: https://vault.lab.internal:8200
+      title: Vault UI
+spec:
+  type: vm
+  owner: platform-team
+  system: talos-lab
+  dependsOn: [resource:proxmox-host]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: backstage-db
+  title: Backstage Postgres
+  description: CloudNativePG cluster (1 instance) in namespace backstage
+spec:
+  type: database
+  owner: platform-team
+  system: talos-lab
+  dependsOn: [component:cloudnative-pg]
+
+# --------------------------------------------------------------- Components
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: cilium
+  title: Cilium
+  description: CNI, kube-proxy replacement, L2 LoadBalancer, Gateway API (lab-gw at 10.10.10.51)
+  links:
+    - url: https://hubble.lab.internal
+      title: Hubble UI
+spec:
+  type: platform-service
+  lifecycle: production
+  owner: platform-team
+  system: talos-lab
+  dependsOn: [resource:talos-cluster]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: argocd
+  title: Argo CD
+  description: GitOps controller; app-of-apps from gitops/apps
+  links:
+    - url: https://argocd.lab.internal
+      title: Argo CD UI
+spec:
+  type: platform-service
+  lifecycle: production
+  owner: platform-team
+  system: talos-lab
+  dependsOn: [resource:talos-cluster]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: external-dns
+  title: ExternalDNS
+  description: Publishes Service and HTTPRoute hostnames to BIND (RFC2136 + TSIG from Vault)
+spec:
+  type: platform-service
+  lifecycle: production
+  owner: platform-team
+  system: talos-lab
+  dependsOn: [resource:lab-storage, component:vault-secrets-operator]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: cert-manager
+  title: cert-manager
+  description: Issues the *.lab.internal wildcard from Vault PKI (ClusterIssuer lab-ca)
+spec:
+  type: platform-service
+  lifecycle: production
+  owner: platform-team
+  system: talos-lab
+  dependsOn: [resource:lab-vault]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: vault-secrets-operator
+  title: Vault Secrets Operator
+  description: Syncs Vault secrets into Kubernetes Secrets
+spec:
+  type: platform-service
+  lifecycle: production
+  owner: platform-team
+  system: talos-lab
+  dependsOn: [resource:lab-vault]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: kube-prometheus-stack
+  title: Prometheus + Grafana
+  description: Metrics and dashboards; Grafana admin login from Vault
+  links:
+    - url: https://grafana.lab.internal
+      title: Grafana
+spec:
+  type: platform-service
+  lifecycle: production
+  owner: platform-team
+  system: talos-lab
+  dependsOn: [resource:talos-cluster, component:vault-secrets-operator]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: loki
+  title: Loki
+  description: Log storage (single binary, 7-day retention, NFS)
+spec:
+  type: platform-service
+  lifecycle: production
+  owner: platform-team
+  system: talos-lab
+  dependsOn: [resource:lab-storage]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: alloy
+  title: Grafana Alloy
+  description: Ships pod logs and cluster events to Loki via the Kubernetes API
+spec:
+  type: platform-service
+  lifecycle: production
+  owner: platform-team
+  system: talos-lab
+  dependsOn: [component:loki]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: cloudnative-pg
+  title: CloudNativePG
+  description: Postgres operator
+spec:
+  type: platform-service
+  lifecycle: production
+  owner: platform-team
+  system: talos-lab
+  dependsOn: [resource:talos-cluster]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: backstage
+  title: Backstage
+  description: This portal. Own image from AMineer/lab-backstage
+  links:
+    - url: https://backstage.lab.internal
+      title: Portal
+spec:
+  type: website
+  lifecycle: experimental
+  owner: platform-team
+  system: talos-lab
+  dependsOn: [resource:backstage-db, component:vault-secrets-operator]

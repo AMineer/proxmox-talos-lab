@@ -9,6 +9,7 @@
 # 4. Creates the external-dns policy + role and seeds secret/external-dns/tsig
 # 5. Builds the lab PKI (root CA -> intermediate CA) and the cert-manager role
 # 6. Generates the Grafana admin login in Vault and the role VSO uses to sync it
+# 7. Copies Backstage's GitHub token from 1Password into Vault, plus its role
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -169,6 +170,31 @@ vault write auth/kubernetes/role/grafana \
   bound_service_account_namespaces=monitoring \
   audience=vault \
   token_policies=grafana \
+  token_ttl=1h >/dev/null
+
+# --- 7. Backstage GitHub token (1Password -> Vault -> VSO -> pod) --------------
+BS_OP_ITEM="${BS_OP_ITEM:-backstage-github-token}"
+if ! vault kv get -mount=secret backstage/github >/dev/null 2>&1; then
+  if op item get "$BS_OP_ITEM" --vault "$OP_VAULT" >/dev/null 2>&1; then
+    echo "==> Copying Backstage GitHub token from 1Password into secret/backstage/github"
+    vault kv put -mount=secret backstage/github \
+      GITHUB_TOKEN="$(op read "op://$OP_VAULT/$BS_OP_ITEM/credential")" >/dev/null
+  else
+    echo "    (skipped) no 1Password item '$BS_OP_ITEM' yet; Backstage runs without GitHub access until it exists"
+  fi
+fi
+
+echo "==> backstage policy + role"
+vault policy write backstage - >/dev/null <<'POLICY'
+path "secret/data/backstage/*" {
+  capabilities = ["read"]
+}
+POLICY
+vault write auth/kubernetes/role/backstage \
+  bound_service_account_names=backstage-vso \
+  bound_service_account_namespaces=backstage \
+  audience=vault \
+  token_policies=backstage \
   token_ttl=1h >/dev/null
 
 echo

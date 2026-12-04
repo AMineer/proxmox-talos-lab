@@ -1,0 +1,39 @@
+# GitHub token for catalog reads (later: scaffolder). Source of truth is Vault
+# (secret/backstage/github, seeded from 1Password by vault/configure.sh).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: backstage-vso
+  namespace: backstage
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultAuth
+metadata:
+  name: backstage
+  namespace: backstage
+spec:
+  method: kubernetes
+  mount: kubernetes
+  kubernetes:
+    role: backstage
+    serviceAccount: backstage-vso
+    audiences:
+      - vault
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: backstage-github
+  namespace: backstage
+spec:
+  vaultAuthRef: backstage
+  mount: secret
+  type: kv-v2
+  path: backstage/github
+  refreshAfter: 1h
+  destination:
+    name: backstage-github
+    create: true
+  rolloutRestartTargets:
+    - kind: Deployment
+      name: backstage
