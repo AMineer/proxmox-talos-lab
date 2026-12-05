@@ -59,7 +59,6 @@ spec:
       name: Create the GitHub repo
       action: publish:github
       input:
-        allowedHosts: ['github.com']
         description: ${{ parameters.description }}
         repoUrl: github.com?owner=AMineer&repo=${{ parameters.name }}
         repoVisibility: public
