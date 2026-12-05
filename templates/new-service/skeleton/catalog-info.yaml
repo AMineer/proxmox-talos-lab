@@ -1,0 +1,21 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: ${{ values.name }}
+  description: ${{ values.description }}
+  annotations:
+    github.com/project-slug: AMineer/${{ values.name }}
+    backstage.io/source-location: url:https://github.com/AMineer/${{ values.name }}/tree/main/
+    # Shows pods and deployments on the Kubernetes tab
+    backstage.io/kubernetes-label-selector: 'app.kubernetes.io/name=${{ values.name }}'
+    # Name of the Argo CD Application (same as the service name)
+    argocd/app-name: ${{ values.name }}
+  links:
+    - url: https://${{ values.name }}.lab.internal
+      title: Service
+spec:
+  type: service
+  lifecycle: experimental
+  owner: ${{ values.owner }}
+  system: talos-lab
+  dependsOn: [resource:talos-cluster]

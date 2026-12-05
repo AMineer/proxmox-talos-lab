@@ -1,0 +1,96 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: new-service
+  title: New web service
+  description: >-
+    Creates a GitHub repo with a container build, deploy manifests and a catalog
+    entry, then opens a PR in the lab repo that adds the Argo CD Application.
+  tags: [golden-path, kubernetes, argocd]
+spec:
+  owner: platform-team
+  type: service
+
+  parameters:
+    - title: Service details
+      required: [name, owner]
+      properties:
+        name:
+          title: Name
+          type: string
+          description: Lowercase letters, digits and dashes. Becomes the repo, namespace and hostname (<name>.lab.internal).
+          pattern: '^[a-z][a-z0-9-]{2,30}$'
+          ui:autofocus: true
+        description:
+          title: Description
+          type: string
+          default: A service on the Talos lab
+        owner:
+          title: Owner
+          type: string
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: Group
+
+  steps:
+    - id: fetch-service
+      name: Render the service repo
+      action: fetch:template
+      input:
+        url: ./skeleton
+        targetPath: ./service
+        values:
+          name: ${{ parameters.name }}
+          description: ${{ parameters.description }}
+          owner: ${{ parameters.owner }}
+
+    - id: fetch-argo
+      name: Render the Argo CD Application
+      action: fetch:template
+      input:
+        url: ./argo
+        targetPath: ./argo
+        values:
+          name: ${{ parameters.name }}
+
+    # Public so the cluster can pull the image without a pull secret.
+    - id: publish
+      name: Create the GitHub repo
+      action: publish:github
+      input:
+        allowedHosts: ['github.com']
+        description: ${{ parameters.description }}
+        repoUrl: github.com?owner=AMineer&repo=${{ parameters.name }}
+        repoVisibility: public
+        defaultBranch: main
+        sourcePath: ./service
+
+    # A PR, not a direct push: merging it is the human gate for what runs in the cluster.
+    - id: gitops-pr
+      name: Open the lab repo PR
+      action: publish:github:pull-request
+      input:
+        repoUrl: github.com?owner=AMineer&repo=proxmox-talos-lab
+        branchName: add-${{ parameters.name }}
+        title: Add ${{ parameters.name }}
+        description: Adds the Argo CD Application for `${{ parameters.name }}` (created from the new-service template).
+        sourcePath: ./argo
+        targetPath: gitops/apps
+
+    - id: register
+      name: Register in the catalog
+      action: catalog:register
+      input:
+        repoContentsUrl: ${{ steps['publish'].output.repoContentsUrl }}
+        catalogInfoPath: /catalog-info.yaml
+
+  output:
+    links:
+      - title: Repository
+        url: ${{ steps['publish'].output.remoteUrl }}
+      - title: Merge this PR to deploy
+        url: ${{ steps['gitops-pr'].output.remoteUrl }}
+      - title: Open in catalog
+        icon: catalog
+        entityRef: ${{ steps['register'].output.entityRef }}
