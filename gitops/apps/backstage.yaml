@@ -23,8 +23,8 @@ spec:
           image:
             registry: ghcr.io
             repository: amineer/lab-backstage
-            tag: latest
-            pullPolicy: Always
+            tag: bfb55f3
+            pullPolicy: IfNotPresent
           args:
           - --config
           - app-config.yaml
