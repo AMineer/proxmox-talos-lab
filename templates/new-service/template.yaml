@@ -62,6 +62,7 @@ spec:
         description: ${{ parameters.description }}
         repoUrl: github.com?owner=AMineer&repo=${{ parameters.name }}
         repoVisibility: public
+        protectDefaultBranch: false
         defaultBranch: main
         sourcePath: ./service
 
