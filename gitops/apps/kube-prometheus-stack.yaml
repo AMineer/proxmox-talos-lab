@@ -9,7 +9,7 @@ spec:
   source:
     repoURL: https://prometheus-community.github.io/helm-charts
     chart: kube-prometheus-stack
-    targetRevision: "*"             # pin to an exact version after first sync
+    targetRevision: 94.5.0             # pin to an exact version after first sync
     helm:
       valuesObject:
         grafana:
