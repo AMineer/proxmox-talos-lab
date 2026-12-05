@@ -35,7 +35,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(kube_pod_status_ready{namespace=\"${{ values.name }}\",condition=\"true\"})"
+          "expr": "sum(kube_pod_status_ready{namespace=\"${{ values.name }}\",condition=\"true\",pod!~\"${{ values.name }}-warmup.*\"})"
         }
       ]
     },
@@ -116,7 +116,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(kube_pod_container_status_restarts_total{namespace=\"${{ values.name }}\"})"
+          "expr": "sum(kube_pod_container_status_restarts_total{namespace=\"${{ values.name }}\",pod!~\"${{ values.name }}-warmup.*\"})"
         }
       ]
     },
@@ -172,7 +172,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"${{ values.name }}\",container!=\"\",container!=\"POD\"}[5m])) by (pod)",
+          "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"${{ values.name }}\",container=~\"app|metrics\"}[5m])) by (pod)",
           "legendFormat": "{{pod}}",
           "datasource": {
             "type": "prometheus",
@@ -207,7 +207,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(container_memory_working_set_bytes{namespace=\"${{ values.name }}\",container!=\"\",container!=\"POD\"}) by (pod)",
+          "expr": "sum(container_memory_working_set_bytes{namespace=\"${{ values.name }}\",container=~\"app|metrics\"}) by (pod)",
           "legendFormat": "{{pod}}",
           "datasource": {
             "type": "prometheus",
@@ -285,7 +285,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{namespace=\"${{ values.name }}\"}"
+          "expr": "{namespace=\"${{ values.name }}\",app=\"${{ values.name }}\"} != \"kube-probe\" != \"stub_status\""
         }
       ]
     }

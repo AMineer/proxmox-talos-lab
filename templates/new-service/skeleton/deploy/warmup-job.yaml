@@ -1,0 +1,59 @@
+# One-shot traffic after the first deploy, so the Grafana dashboard has data to
+# show right away. Argo CD creates this Job once and leaves it alone; delete this
+# file and its line in kustomization.yaml if you do not want it.
+# Traffic goes through the real front door (DNS, Gateway, TLS), so a failure
+# here also means the route is not working.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ${{ values.name }}-warmup
+  labels:
+    app.kubernetes.io/name: ${{ values.name }}-warmup
+    app.kubernetes.io/component: warmup
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 1800
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ${{ values.name }}-warmup
+        app.kubernetes.io/component: warmup
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: warmup
+          image: curlimages/curl:8.18.0
+          command: ["sh", "-c"]
+          args:
+            - |
+              URL=https://${{ values.name }}.lab.internal/
+              echo "waiting for $URL"
+              t=0
+              until curl -sk -f -o /dev/null --max-time 5 "$URL"; do
+                t=$((t+1))
+                if [ "$t" -gt 180 ]; then echo "never became ready"; exit 1; fi
+                sleep 5
+              done
+              echo "warming up for 8 minutes"
+              i=0
+              while [ "$i" -lt 480 ]; do
+                # 1 to 6 requests per second, ramping up once a minute
+                n=$(( (i % 60) / 10 + 1 ))
+                j=0
+                while [ "$j" -lt "$n" ]; do
+                  curl -sk -o /dev/null --max-time 5 "$URL" &
+                  j=$((j+1))
+                done
+                wait
+                sleep 1
+                i=$((i+1))
+              done
+              echo done
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 1000
+            capabilities: { drop: [ALL] }

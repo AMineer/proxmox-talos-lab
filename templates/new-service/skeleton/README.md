@@ -16,3 +16,4 @@ Created from the Talos lab golden path.
 - **Dashboard:** `deploy/dashboard.json` is loaded by Grafana automatically: https://grafana.lab.internal/d/svc-${{ values.name }}
 - **Logs:** the dashboard's Logs panel reads Loki (`{namespace="${{ values.name }}"}`).
 - Replace the sidecar if your service exposes its own `/metrics`, and edit the dashboard in Grafana, then export the JSON back into `deploy/dashboard.json`.
+- **Warm-up traffic:** `deploy/warmup-job.yaml` runs once after the first deploy and sends about 8 minutes of requests through https://${{ values.name }}.lab.internal so the dashboard has data. Delete the file (and its line in `deploy/kustomization.yaml`) to turn it off.
