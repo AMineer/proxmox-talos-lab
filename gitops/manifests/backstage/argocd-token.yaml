@@ -1,0 +1,20 @@
+# Read-only Argo CD API token for the Backstage Argo CD plugin. Source of truth is
+# Vault (secret/backstage/argocd, seeded from 1Password by vault/configure.sh).
+# Reuses the VaultAuth "backstage" defined in github-token.yaml.
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: backstage-argocd
+  namespace: backstage
+spec:
+  vaultAuthRef: backstage
+  mount: secret
+  type: kv-v2
+  path: backstage/argocd
+  refreshAfter: 1h
+  destination:
+    name: backstage-argocd
+    create: true
+  rolloutRestartTargets:
+    - kind: Deployment
+      name: backstage

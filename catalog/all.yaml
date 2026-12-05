@@ -122,6 +122,7 @@ metadata:
       title: Hubble UI
   annotations:
     backstage.io/kubernetes-label-selector: 'app.kubernetes.io/part-of=cilium'
+    argocd/app-name: cilium
 spec:
   type: platform-service
   lifecycle: production
@@ -155,6 +156,7 @@ metadata:
   description: Publishes Service and HTTPRoute hostnames to BIND (RFC2136 + TSIG from Vault)
   annotations:
     backstage.io/kubernetes-label-selector: 'app.kubernetes.io/name=external-dns'
+    argocd/app-name: external-dns
 spec:
   type: platform-service
   lifecycle: production
@@ -170,6 +172,7 @@ metadata:
   description: Issues the *.lab.internal wildcard from Vault PKI (ClusterIssuer lab-ca)
   annotations:
     backstage.io/kubernetes-label-selector: 'app.kubernetes.io/instance=cert-manager'
+    argocd/app-name: cert-manager
 spec:
   type: platform-service
   lifecycle: production
@@ -185,6 +188,7 @@ metadata:
   description: Syncs Vault secrets into Kubernetes Secrets
   annotations:
     backstage.io/kubernetes-label-selector: 'app.kubernetes.io/name=vault-secrets-operator'
+    argocd/app-name: vault-secrets-operator
 spec:
   type: platform-service
   lifecycle: production
@@ -203,6 +207,7 @@ metadata:
       title: Grafana
   annotations:
     backstage.io/kubernetes-label-selector: 'app.kubernetes.io/instance=kube-prometheus-stack'
+    argocd/app-name: kube-prometheus-stack
 spec:
   type: platform-service
   lifecycle: production
@@ -218,6 +223,7 @@ metadata:
   description: Log storage (single binary, 7-day retention, NFS)
   annotations:
     backstage.io/kubernetes-label-selector: 'app.kubernetes.io/name=loki'
+    argocd/app-name: loki
 spec:
   type: platform-service
   lifecycle: production
@@ -233,6 +239,7 @@ metadata:
   description: Ships pod logs and cluster events to Loki via the Kubernetes API
   annotations:
     backstage.io/kubernetes-label-selector: 'app.kubernetes.io/name=alloy'
+    argocd/app-name: alloy
 spec:
   type: platform-service
   lifecycle: production
@@ -248,6 +255,7 @@ metadata:
   description: Postgres operator
   annotations:
     backstage.io/kubernetes-label-selector: 'app.kubernetes.io/name=cloudnative-pg'
+    argocd/app-name: cloudnative-pg
 spec:
   type: platform-service
   lifecycle: production
@@ -266,6 +274,7 @@ metadata:
       title: Portal
   annotations:
     backstage.io/kubernetes-label-selector: 'app.kubernetes.io/name=backstage'
+    argocd/app-name: backstage
 spec:
   type: website
   lifecycle: experimental

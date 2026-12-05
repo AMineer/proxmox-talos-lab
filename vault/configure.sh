@@ -204,6 +204,18 @@ if ! vault kv get -mount=secret backstage/session >/dev/null 2>&1; then
   vault kv put -mount=secret backstage/session AUTH_SESSION_SECRET="$(openssl rand -base64 48 | tr -d '\n')" >/dev/null
 fi
 
+# Backstage Argo CD plugin token (1Password -> Vault -> VSO -> pod). Read-only Argo CD account.
+ARGO_OP_ITEM="${ARGO_OP_ITEM:-backstage-argocd-token}"
+if ! vault kv get -mount=secret backstage/argocd >/dev/null 2>&1; then
+  if op item get "$ARGO_OP_ITEM" --vault "$OP_VAULT" >/dev/null 2>&1; then
+    echo "==> Copying Backstage Argo CD token from 1Password into secret/backstage/argocd"
+    vault kv put -mount=secret backstage/argocd \
+      ARGOCD_AUTH_TOKEN="$(op read "op://$OP_VAULT/$ARGO_OP_ITEM/credential")" >/dev/null
+  else
+    echo "    (skipped) no 1Password item '$ARGO_OP_ITEM' yet; the Argo CD plugin stays empty until it exists"
+  fi
+fi
+
 echo "==> backstage policy + role"
 vault policy write backstage - >/dev/null <<'POLICY'
 path "secret/data/backstage/*" {

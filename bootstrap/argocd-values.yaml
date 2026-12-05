@@ -12,11 +12,13 @@ configs:
       clientSecret: $argocd-sso:clientSecret
       enablePKCEAuthentication: true
       requestedScopes: [openid, profile, email]
+    accounts.backstage: apiKey
   rbac:
     policy.default: ""
     policy.csv: |
       g, lab-admins, role:admin
       g, lab-viewers, role:readonly
+      p, backstage, applications, get, */*, allow
     scopes: "[groups]"
 
 server:

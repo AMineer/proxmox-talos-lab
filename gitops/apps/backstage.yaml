@@ -23,7 +23,7 @@ spec:
           image:
             registry: ghcr.io
             repository: amineer/lab-backstage
-            tag: 0fcf8ac
+            tag: <sha7>
             pullPolicy: IfNotPresent
           args:
           - --config
@@ -68,6 +68,7 @@ spec:
           extraEnvVarsSecrets:
           - backstage-sso
           - backstage-session
+          - backstage-argocd
           extraVolumes:
           - name: lab-ca
             configMap:
