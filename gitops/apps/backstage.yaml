@@ -21,6 +21,7 @@ spec:
             registry: ghcr.io
             repository: amineer/lab-backstage
             tag: latest
+            pullPolicy: Always
           args:
           - --config
           - app-config.yaml
@@ -58,6 +59,20 @@ spec:
                 name: backstage-github
                 key: GITHUB_TOKEN
                 optional: true
+          # Node trusts the lab CA so it can reach Keycloak's OIDC metadata
+          - name: NODE_EXTRA_CA_CERTS
+            value: /etc/lab-ca/ca.crt
+          extraEnvVarsSecrets:
+          - backstage-sso
+          - backstage-session
+          extraVolumes:
+          - name: lab-ca
+            configMap:
+              name: lab-ca
+          extraVolumeMounts:
+          - name: lab-ca
+            mountPath: /etc/lab-ca
+            readOnly: true
           resources:
             requests:
               cpu: 250m

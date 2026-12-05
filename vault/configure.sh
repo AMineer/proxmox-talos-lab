@@ -197,6 +197,13 @@ if ! vault kv get -mount=secret backstage/github >/dev/null 2>&1; then
   fi
 fi
 
+# Backstage session secret (cookie signing); the Keycloak client lands in
+# secret/backstage/sso via identity/ (OpenTofu).
+if ! vault kv get -mount=secret backstage/session >/dev/null 2>&1; then
+  echo "==> Generating Backstage session secret in secret/backstage/session"
+  vault kv put -mount=secret backstage/session AUTH_SESSION_SECRET="$(openssl rand -base64 48 | tr -d '\n')" >/dev/null
+fi
+
 echo "==> backstage policy + role"
 vault policy write backstage - >/dev/null <<'POLICY'
 path "secret/data/backstage/*" {

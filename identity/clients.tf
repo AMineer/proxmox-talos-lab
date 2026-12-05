@@ -12,6 +12,14 @@ locals {
       id_key     = "GF_AUTH_GENERIC_OAUTH_CLIENT_ID"
       secret_key = "GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET"
     }
+    backstage = {
+      name          = "Backstage"
+      url           = "https://backstage.lab.internal"
+      redirect_uris = ["https://backstage.lab.internal/api/auth/oidc/handler/frame"]
+      vault_path    = "backstage/sso"
+      id_key        = "AUTH_OIDC_CLIENT_ID"
+      secret_key    = "AUTH_OIDC_CLIENT_SECRET"
+    }
     argocd = {
       name = "Argo CD"
       url  = "https://argocd.lab.internal"
