@@ -54,6 +54,7 @@ spec:
           sidecar:
             dashboards:
               searchNamespace: ALL
+              uniqueFilenames: true
           additionalDataSources:
             - name: Loki
               type: loki
