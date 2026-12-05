@@ -4,6 +4,16 @@ resources:
   - deployment.yaml
   - service.yaml
   - httproute.yaml
+  - servicemonitor.yaml
+# Grafana's dashboard sidecar loads any ConfigMap with this label
+configMapGenerator:
+  - name: ${{ values.name }}-dashboard
+    files:
+      - dashboard.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"
 # CI rewrites newTag on every build
 images:
   - name: ghcr.io/amineer/${{ values.name }}

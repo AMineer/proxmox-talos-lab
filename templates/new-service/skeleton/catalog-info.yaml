@@ -10,9 +10,13 @@ metadata:
     backstage.io/kubernetes-label-selector: 'app.kubernetes.io/name=${{ values.name }}'
     # Name of the Argo CD Application (same as the service name)
     argocd/app-name: ${{ values.name }}
+    # For the Backstage Grafana plugin (finds dashboards by tag)
+    grafana/dashboard-selector: "tags @> '${{ values.name }}'"
   links:
     - url: https://${{ values.name }}.lab.internal
       title: Service
+    - url: https://grafana.lab.internal/d/svc-${{ values.name }}
+      title: Grafana dashboard
 spec:
   type: service
   lifecycle: experimental

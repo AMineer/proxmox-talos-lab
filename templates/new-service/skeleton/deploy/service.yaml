@@ -8,5 +8,9 @@ spec:
   selector:
     app.kubernetes.io/name: ${{ values.name }}
   ports:
-    - port: 80
-      targetPort: 8080
+    - name: http
+      port: 80
+      targetPort: http
+    - name: metrics
+      port: 9113
+      targetPort: metrics

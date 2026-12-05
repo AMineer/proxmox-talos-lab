@@ -51,6 +51,9 @@ spec:
               role_attribute_path: "contains(groups[*], 'lab-admins') && 'Admin' || contains(groups[*], 'lab-viewers') && 'Viewer'"
               role_attribute_strict: true
               tls_client_ca: /etc/lab-ca/ca.crt
+          sidecar:
+            dashboards:
+              searchNamespace: ALL
           additionalDataSources:
             - name: Loki
               type: loki
@@ -62,6 +65,9 @@ spec:
         prometheus:
           prometheusSpec:
             retention: 3d
+            serviceMonitorSelectorNilUsesHelmValues: false
+            podMonitorSelectorNilUsesHelmValues: false
+            ruleSelectorNilUsesHelmValues: false
             resources:
               requests: { memory: 1Gi }
               limits: { memory: 2Gi }
