@@ -52,9 +52,9 @@ spec:
               role_attribute_strict: true
               tls_client_ca: /etc/lab-ca/ca.crt
           sidecar:
+            enableUniqueFilenames: true
             dashboards:
               searchNamespace: ALL
-              uniqueFilenames: true
           additionalDataSources:
             - name: Loki
               type: loki
