@@ -120,6 +120,8 @@ metadata:
   links:
     - url: https://hubble.lab.internal
       title: Hubble UI
+  annotations:
+    backstage.io/kubernetes-label-selector: 'app.kubernetes.io/part-of=cilium'
 spec:
   type: platform-service
   lifecycle: production
@@ -136,6 +138,8 @@ metadata:
   links:
     - url: https://argocd.lab.internal
       title: Argo CD UI
+  annotations:
+    backstage.io/kubernetes-label-selector: 'app.kubernetes.io/part-of=argocd'
 spec:
   type: platform-service
   lifecycle: production
@@ -149,6 +153,8 @@ metadata:
   name: external-dns
   title: ExternalDNS
   description: Publishes Service and HTTPRoute hostnames to BIND (RFC2136 + TSIG from Vault)
+  annotations:
+    backstage.io/kubernetes-label-selector: 'app.kubernetes.io/name=external-dns'
 spec:
   type: platform-service
   lifecycle: production
@@ -162,6 +168,8 @@ metadata:
   name: cert-manager
   title: cert-manager
   description: Issues the *.lab.internal wildcard from Vault PKI (ClusterIssuer lab-ca)
+  annotations:
+    backstage.io/kubernetes-label-selector: 'app.kubernetes.io/instance=cert-manager'
 spec:
   type: platform-service
   lifecycle: production
@@ -175,6 +183,8 @@ metadata:
   name: vault-secrets-operator
   title: Vault Secrets Operator
   description: Syncs Vault secrets into Kubernetes Secrets
+  annotations:
+    backstage.io/kubernetes-label-selector: 'app.kubernetes.io/name=vault-secrets-operator'
 spec:
   type: platform-service
   lifecycle: production
@@ -191,6 +201,8 @@ metadata:
   links:
     - url: https://grafana.lab.internal
       title: Grafana
+  annotations:
+    backstage.io/kubernetes-label-selector: 'app.kubernetes.io/instance=kube-prometheus-stack'
 spec:
   type: platform-service
   lifecycle: production
@@ -204,6 +216,8 @@ metadata:
   name: loki
   title: Loki
   description: Log storage (single binary, 7-day retention, NFS)
+  annotations:
+    backstage.io/kubernetes-label-selector: 'app.kubernetes.io/name=loki'
 spec:
   type: platform-service
   lifecycle: production
@@ -217,6 +231,8 @@ metadata:
   name: alloy
   title: Grafana Alloy
   description: Ships pod logs and cluster events to Loki via the Kubernetes API
+  annotations:
+    backstage.io/kubernetes-label-selector: 'app.kubernetes.io/name=alloy'
 spec:
   type: platform-service
   lifecycle: production
@@ -230,6 +246,8 @@ metadata:
   name: cloudnative-pg
   title: CloudNativePG
   description: Postgres operator
+  annotations:
+    backstage.io/kubernetes-label-selector: 'app.kubernetes.io/name=cloudnative-pg'
 spec:
   type: platform-service
   lifecycle: production
@@ -246,6 +264,8 @@ metadata:
   links:
     - url: https://backstage.lab.internal
       title: Portal
+  annotations:
+    backstage.io/kubernetes-label-selector: 'app.kubernetes.io/name=backstage'
 spec:
   type: website
   lifecycle: experimental
