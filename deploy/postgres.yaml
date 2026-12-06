@@ -1,0 +1,12 @@
+# Asks the platform for a database. Crossplane composes a CloudNativePG cluster
+# and CNPG writes Secret hello-db-pg-app (host, port, username, password,
+# dbname, uri). Prune=false: removing this file from Git must not delete data.
+apiVersion: platform.lab.internal/v1alpha1
+kind: PostgresDatabase
+metadata:
+  name: hello-db-pg
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  size: small
+  instances: 1
