@@ -1,0 +1,12 @@
+# Crossplane only gets rights for its own kinds. Each kind a Composition
+# composes needs an aggregated role. CNPG Clusters back PostgresDatabase.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: crossplane-compose-cnpg
+  labels:
+    rbac.crossplane.io/aggregate-to-crossplane: "true"
+rules:
+  - apiGroups: [postgresql.cnpg.io]
+    resources: [clusters]
+    verbs: [get, list, watch, create, update, patch, delete]
