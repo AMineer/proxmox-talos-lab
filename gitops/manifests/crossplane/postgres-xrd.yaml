@@ -1,0 +1,43 @@
+# Platform API: PostgresDatabase. A team asks for a database by size and
+# instance count; the Composition decides everything else (storage class,
+# resource presets, CNPG settings). Namespaced, so it lives next to the app.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: postgresdatabases.platform.lab.internal
+spec:
+  scope: Namespaced
+  group: platform.lab.internal
+  names:
+    kind: PostgresDatabase
+    plural: postgresdatabases
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              properties:
+                size:
+                  type: string
+                  description: Resource preset. small is 5Gi and 256Mi, medium is 10Gi and 512Mi.
+                  enum: [small, medium]
+                  default: small
+                instances:
+                  type: integer
+                  description: 1 for a single node, 2 for a primary plus one replica.
+                  minimum: 1
+                  maximum: 2
+                  default: 1
+            status:
+              type: object
+              properties:
+                secretName:
+                  type: string
+                  description: Secret in this namespace holding host, port, username, password, dbname and uri.
+                phase:
+                  type: string

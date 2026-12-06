@@ -1,0 +1,63 @@
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: postgresdatabase-cnpg
+  labels:
+    platform.lab.internal/provider: cnpg
+spec:
+  compositeTypeRef:
+    apiVersion: platform.lab.internal/v1alpha1
+    kind: PostgresDatabase
+  mode: Pipeline
+  pipeline:
+    - step: render
+      functionRef:
+        name: function-go-templating
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- $xr := .observed.composite.resource }}
+            {{- $name := $xr.metadata.name }}
+            {{- $ns := $xr.metadata.namespace }}
+            {{- $size := dig "spec" "size" "small" $xr }}
+            {{- $instances := dig "spec" "instances" 1 $xr | int }}
+            {{- $presets := dict
+                  "small"  (dict "storage" "5Gi"  "cpu" "100m" "mem" "256Mi" "memLimit" "512Mi")
+                  "medium" (dict "storage" "10Gi" "cpu" "250m" "mem" "512Mi" "memLimit" "1Gi") }}
+            {{- $p := index $presets $size }}
+            {{- $obs := index .observed.resources "cluster" | default dict }}
+            {{- $phase := dig "resource" "status" "phase" "" $obs }}
+            ---
+            apiVersion: postgresql.cnpg.io/v1
+            kind: Cluster
+            metadata:
+              name: {{ $name }}
+              namespace: {{ $ns }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: cluster
+                {{- if eq $phase "Cluster in healthy state" }}
+                gotemplating.fn.crossplane.io/ready: "True"
+                {{- end }}
+            spec:
+              instances: {{ $instances }}
+              storage:
+                size: {{ $p.storage }}
+                storageClass: nfs
+              resources:
+                requests:
+                  cpu: {{ $p.cpu }}
+                  memory: {{ $p.mem }}
+                limits:
+                  memory: {{ $p.memLimit }}
+            ---
+            apiVersion: {{ $xr.apiVersion }}
+            kind: {{ $xr.kind }}
+            status:
+              secretName: {{ $name }}-app
+              phase: {{ $phase | default "Provisioning" | quote }}
+    - step: auto-ready
+      functionRef:
+        name: function-auto-ready
