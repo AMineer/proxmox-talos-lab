@@ -1,0 +1,24 @@
+# The database for dog-food. Its own Application, so removing the
+# service never prunes the data. Wave 15 puts it ahead of the service (wave 20).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: db-dog-food
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "15"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/AMineer/proxmox-talos-lab.git
+    targetRevision: main
+    path: gitops/manifests/databases/dog-food
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: dog-food
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
