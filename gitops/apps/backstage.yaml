@@ -23,7 +23,7 @@ spec:
           image:
             registry: ghcr.io
             repository: amineer/lab-backstage
-            tag: 8ce79e7
+            tag: 04c8b46
             pullPolicy: IfNotPresent
           args:
           - --config
