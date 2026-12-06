@@ -5,6 +5,7 @@ configs:
     server.insecure: true # TLS terminates at the Gateway
   cm:
     url: https://argocd.lab.internal
+    application.resourceTrackingMethod: annotation
     oidc.config: |
       name: Keycloak
       issuer: https://keycloak.lab.internal/realms/lab
