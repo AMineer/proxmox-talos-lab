@@ -1,0 +1,84 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: add-postgres
+  title: Add a Postgres database
+  description: >-
+    Gives an existing service a PostgreSQL database. Opens a PR in the lab repo
+    that adds a PostgresDatabase request; Crossplane builds a CloudNativePG
+    cluster and writes the connection Secret into the service's namespace.
+  tags: [golden-path, crossplane, postgres]
+spec:
+  owner: platform-team
+  type: resource
+
+  parameters:
+    - title: Database
+      required: [service, size, instances]
+      properties:
+        service:
+          title: Service
+          type: string
+          description: The service that will use the database. Its namespace gets the connection Secret.
+          ui:field: EntityPicker
+          ui:options:
+            catalogFilter:
+              kind: Component
+              spec.type: service
+            defaultKind: Component
+        size:
+          title: Size
+          type: string
+          description: small is 5Gi storage and 256Mi memory, medium is 10Gi and 512Mi.
+          enum: [small, medium]
+          default: small
+        instances:
+          title: Instances
+          type: integer
+          description: 1 is a single node. 2 adds a streaming replica.
+          enum: [1, 2]
+          default: 1
+
+  steps:
+    - id: fetch
+      name: Render the database request
+      action: fetch:template
+      input:
+        url: ./skeleton
+        targetPath: ./repo
+        values:
+          service: ${{ parameters.service | parseEntityRef | pick('name') }}
+          size: ${{ parameters.size }}
+          instances: ${{ parameters.instances }}
+
+    # A PR, not a direct push: merging it is the human gate for new infrastructure.
+    - id: gitops-pr
+      name: Open the lab repo PR
+      action: publish:github:pull-request
+      input:
+        repoUrl: github.com?owner=AMineer&repo=proxmox-talos-lab
+        branchName: add-db-${{ parameters.service | parseEntityRef | pick('name') }}
+        title: Add a Postgres database for ${{ parameters.service | parseEntityRef | pick('name') }}
+        description: |
+          Adds a `PostgresDatabase` request for `${{ parameters.service | parseEntityRef | pick('name') }}` (${{ parameters.size }}, ${{ parameters.instances }} instance) and the Argo CD Application that syncs it.
+
+          After merge, Crossplane creates a CloudNativePG cluster named `${{ parameters.service | parseEntityRef | pick('name') }}-pg` in the `${{ parameters.service | parseEntityRef | pick('name') }}` namespace. CNPG writes the Secret `${{ parameters.service | parseEntityRef | pick('name') }}-pg-app` with `host`, `port`, `username`, `password`, `dbname` and `uri`.
+
+          Wire it into the service's `deploy/deployment.yaml`:
+
+          ```yaml
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: ${{ parameters.service | parseEntityRef | pick('name') }}-pg-app
+                  key: uri
+          ```
+
+          The pod waits in `CreateContainerConfigError` until the Secret exists, then starts on its own. Removing this request from Git does not delete the database (`Prune=false`); delete the `PostgresDatabase` by hand when you mean it.
+        sourcePath: ./repo
+
+  output:
+    links:
+      - title: Merge this PR to create the database
+        url: ${{ steps['gitops-pr'].output.remoteUrl }}

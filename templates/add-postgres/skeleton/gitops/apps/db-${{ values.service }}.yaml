@@ -1,0 +1,24 @@
+# The database for ${{ values.service }}. Its own Application, so removing the
+# service never prunes the data. Wave 15 puts it ahead of the service (wave 20).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: db-${{ values.service }}
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "15"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/AMineer/proxmox-talos-lab.git
+    targetRevision: main
+    path: gitops/manifests/databases/${{ values.service }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ${{ values.service }}
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

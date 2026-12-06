@@ -1,0 +1,12 @@
+# Platform request: Crossplane composes this into a CloudNativePG cluster.
+# CNPG writes Secret ${{ values.service }}-pg-app (host, port, username,
+# password, dbname, uri) in this namespace.
+apiVersion: platform.lab.internal/v1alpha1
+kind: PostgresDatabase
+metadata:
+  name: ${{ values.service }}-pg
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  size: ${{ values.size }}
+  instances: ${{ values.instances }}
