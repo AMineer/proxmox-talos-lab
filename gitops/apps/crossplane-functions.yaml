@@ -1,0 +1,21 @@
+# Composition functions Crossplane runs as pods. Wave -4: after the core
+# chart has registered the pkg.crossplane.io CRDs.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: crossplane-functions
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-4"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/AMineer/proxmox-talos-lab.git
+    targetRevision: main
+    path: gitops/manifests/crossplane
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
