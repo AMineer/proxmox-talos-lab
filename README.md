@@ -268,7 +268,7 @@ op run --env-file=.env.op -- tofu plan
 | Task | How |
 |---|---|
 | Upgrade Talos | Bump `talos_version`, then `talosctl upgrade --nodes <ip> --image <installer image>` one node at a time |
-| Upgrade Kubernetes | `talosctl upgrade-k8s --to <version> --nodes 10.10.10.21` |
+| Upgrade Kubernetes | `talosctl upgrade-k8s --to <version> --nodes 10.10.10.21`, then bump `kubernetes_version` so a rebuild lands on the same version |
 | Add a worker | Add an entry to `var.nodes`, then `tofu apply` |
 | Rebuild everything | `tofu destroy && tofu apply`, then rerun `bootstrap.sh` |
 | Add a platform component | Commit a new Application under `gitops/apps/` |

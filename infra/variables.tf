@@ -45,6 +45,12 @@ variable "talos_version" {
   default = "v1.14.7"
 }
 
+variable "kubernetes_version" {
+  description = "Pinned so a rebuild doesn't fall back to the Talos default (1.37.1, vulnerable to CVE-2026-126533). No leading v."
+  type        = string
+  default     = "1.37.4"
+}
+
 variable "cpu_type" {
   description = "x86-64-v3, not host: host caused TLS instability on the i7-1370P hybrid cores."
   type        = string
